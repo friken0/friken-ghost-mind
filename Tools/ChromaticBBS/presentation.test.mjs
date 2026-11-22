@@ -4,7 +4,7 @@ import {validateVoiceClips} from './recorded-voice.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {battlePlan} from './roll-battle.mjs';
-import {castVoices,localMaleVoice,localFemaleVoice,speechSegments,speechText,mountSpeech,mountReadAlong,speechUnits,neuralPassages,speechParagraph,speechCastSnapshot} from './speech.mjs';
+import {castVoices,localMaleVoice,localFemaleVoice,speechSegments,speechText,mountSpeech,mountReadAlong,speechUnits,cueUnits,speechParagraph,speechCastSnapshot} from './speech.mjs';
 import {responsePacket,validateResponse} from './response.mjs';
 import {newGame,view,choose,encodeSeed} from './engine.mjs';
 test('portal envelopes keep measured audio and terminal ink distinct, bounded and held on pause',()=>{
@@ -169,11 +169,13 @@ test('hidden speech resumes the unfinished unit, while explicit mute cancels res
 });
 
 
-test('neural head start retains every original caption offset with bounded later passages',()=>{
- const text='Hello, Friken.Ghost. '+('A signal answers without an invitation. '.repeat(18))+'\n\nWHO goes next?';
- const units=neuralPassages(text);assert.equal(units[0].text,'Hello, Friken.Ghost.');
- for(const u of units){assert.equal(text.slice(u.start,u.end).trim(),u.text);assert.ok(u.text.length<=320);}
- assert.equal(units.map(u=>u.text).join(' ').replace(/\s+/g,' '),text.replace(/\s+/g,' '));
+test('acted neural units keep every caption span, bounded phrases and real pauses',()=>{
+ const text='Huh?! Hello, Friken.Ghost. '+('A signal answers without an invitation. '.repeat(18))+'\n\nWHO goes next?',plan=speechCastSnapshot();
+ const units=cueUnits(text,plan.ghost.profile);
+ assert.equal(units[0].text,'Huh?!');assert.ok(units[0].parts[0].ipa,'a standalone interjection is performed from phonemes');assert.equal(text.slice(units[0].start,units[0].end),'Huh?!');
+ for(const u of units){assert.ok(u.text.length<=200);assert.ok(u.end>u.start);assert.ok(u.pause>=40);}
+ assert.equal(units.at(-2).pause,300,'a paragraph break is a real pause');assert.equal(units.at(-1).parts[0].text,'who goes next?','typography is not pronunciation');
+ assert.equal(units.map(u=>text.slice(u.start,u.end)).join(' ').replace(/\s+/g,' '),text.replace(/\s+/g,' '));
 });
 
 test('read-along keeps unheard captions dim on failure and never rewrites an unchanged character index',()=>{
@@ -264,6 +266,12 @@ test('neural preparation selects Michael and Heart independently and announces t
   const root={append(){},querySelector(id){if(!nodes.has(id))nodes.set(id,element());return nodes.get(id);}},storage={getItem:()=>JSON.stringify({engine:'neural'}),setItem(){}};
   speech=mountSpeech(root,{note(){},pulse(){},storage,audio,speaker:role=>roles.push(role),talking:value=>mouth.push({value,role:roles.at(-1)})});speech.speak({ghost:'Ghost asks.',companion:'Else considers.'});await new Promise(resolve=>setTimeout(resolve,160));
   assert.deepEqual(jobs.map(j=>j.voice),['am_michael','af_heart']);assert.deepEqual(jobs.map(j=>j.speed),[.94,.98]);assert.deepEqual(receipts,['ghost','companion']);assert.deepEqual(roles,['ghost',null,'companion',null]);assert.ok(mouth.filter(m=>m.value).every(m=>m.role==='ghost'));
+  // An acted reply: the interjection is its own phoneme utterance, the pause
+  // is real, and the music duck is held from the first phrase to the end.
+  const duck=[];audio.speaking=value=>duck.push(value);jobs.length=0;
+  speech.speak({ghost:'Huh?! A door. <400> It remembers you.'});await new Promise(resolve=>setTimeout(resolve,700));
+  assert.deepEqual(jobs[0].parts,[{ipa:'hˈʌ?!',word:'Huh?!'}]);assert.equal(jobs.length,3);
+  const held=duck.slice(duck.indexOf(true));assert.equal(held.at(-1),false);assert.ok(held.length>=4&&!held.slice(0,-1).includes(false),'down at the first phrase, no swell between phrases, up at the end: '+duck);
  }finally{speech?.suspend();for(const[k,d]of saved){if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k];}}
 });
 
@@ -300,7 +308,7 @@ test('companion introduction uses the existing inspector caption and Ghost voice
 
 test('camera paragraph identity survives sentences and bounded neural buffer splits',()=>{
  const text='Hello. '+('This is another sentence. '.repeat(20))+'\n\nNext paragraph. Still the same shot.\r\n\r\nFinal paragraph.';
- const units=neuralPassages(text),keys=units.map(u=>speechParagraph(text,u.start));
+ const units=cueUnits(text,speechCastSnapshot().ghost.profile),keys=units.map(u=>speechParagraph(text,u.start));
  assert.ok(keys.filter(k=>k===0).length>2);
  assert.deepEqual([...new Set(keys)],[0,1,2]);
  assert.equal(speechParagraph('One. Two. Three.',15),0);
@@ -315,7 +323,7 @@ test('likely replies synthesize silently in priority order and exact cached acto
   const root={append(){},querySelector(id){if(!nodes.has(id))nodes.set(id,element());return nodes.get(id);}},storage={getItem:()=>JSON.stringify({engine:'neural'}),setItem(){}};
   speech=mountSpeech(root,{note(){},pulse(){},storage,audio,speaker:role=>roles.push(role)});
   const first={ghost:'The current door.',companion:'Its guardian.'};speech.primeFrames([first,{ghost:'The likely next door.'},first]);await new Promise(resolve=>setTimeout(resolve,25));
-  assert.deepEqual(jobs.map(j=>j.text),['The current door.','Its guardian.','The likely next door.']);assert.equal(roles.length,0);assert.equal(receipts.length,0,'silent pre-render must not duck music or open a speaking face');
+  assert.deepEqual(jobs.map(j=>j.parts),[[{text:'The current door.'}],[{text:'Its guardian.'}],[{text:'The likely next door.'}]]);assert.equal(roles.length,0);assert.equal(receipts.length,0,'silent pre-render must not duck music or open a speaking face');
   speech.speak(first);await new Promise(resolve=>setTimeout(resolve,160));assert.equal(jobs.length,3,'the same actor/text/speed uses prepared PCM');assert.deepEqual(receipts,['ghost','companion']);assert.deepEqual(jobs.map(j=>j.voice),['am_michael','af_heart','am_michael']);
  }finally{speech?.suspend();for(const[k,d]of saved){if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k];}}
 });

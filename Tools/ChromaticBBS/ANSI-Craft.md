@@ -730,3 +730,499 @@ only the documented numeric subset and rejects unsupported syntax. The
 CPU reference remains in explicit accuracy/performance diagnostics, never
 as an automatic runtime fallback. See ANSI-GPU-Performance.md for current
 measurements, reproducible fixture URLs and scope.
+
+## Native world renderer / 2026-11-20 quality pass
+
+`renderCells` (ansi-native.mjs) fits every cell from its four quadrant
+samples. Where quadrants disagree (a silhouette, or light crossing a ramp
+step inside one material) the cell takes the least-error pair of ramp inks
+and the matching `▀▄▌▐▘▝▖▗▞▚▛▜▙▟`, so blocks carry light as well as outline.
+Uniform cells stay solid; a neighbour on another step of the same ramp makes
+a one-cell `░▒▓` seam (thresholds at the 12.5/37.5/62.5/87.5% midpoints).
+Outlines darken a quadrant, not a whole cell, facing the brighter neighbour,
+so their weight is the same at FINE, CLASSIC and CHUNKY.
+
+Options: `stable:'key'` holds each quadrant's ramp step until the light moves
+past the rounding midpoint by 0.12 (no shimmer while animating);
+`gradient:[mat]` (or `ramp.gradient`) shades that material by a 4x4 ordered
+dither anchored to `anchor:[col,row]` instead of flat plateaus. Use it for
+large smooth fields only (the room sky). `accent:[mat]` (or `ramp.accent`)
+lets thin features win any quadrant they touch under 2x2 edge passes.
+
+Painting is whole-pixel. `cellGrid(W,H,dpr)` (render-settings.mjs) gives
+cells of `round(cell*dpr)` device pixels, centred with at most a quarter cell
+of over/underscan; `paintCells`/`paintGlyphs` lay every cell, block split and
+VGA shade lattice on integer pixels (even cells of 12px+ at half resolution,
+doubled). Glyph tiles are rasterised at the cell's real size: centre sampling
+when enlarging, any-pixel coverage below 8px so FINE keeps its strokes.
+Use `gridPoint` for exact pointer-to-cell hits on such a grid.
+
+Edge passes: `passGovernor()` returns the samples to use; AUTO remembers the
+measured cost of one and two passes, switches only after a dwell, and doubles
+the dwell each time two passes overrun. Every native scene honours it.
+
+Themes: `ansi-ramps.mjs` holds shared `MATERIALS` ramps and the theme grade.
+The board's theme (F2 → Theme) remaps its 16 inks and also sets an affine RGB
+grade, fitted from the ANSI++ inks to the theme's inks, that renderCells
+applies to every authored ramp. ANSI++ is the identity. `rampLint` flags
+ramps whose luminance does not rise step to step.
+
+## Heavy lifting off the main thread / 2026-11-20
+
+Fractal loops run on the GPU: `gpu-escape.mjs` computes a whole escape grid in
+one draw and one `readPixels` of w*h floats (the only bus traffic). Mandelbrot
+uses perturbation (float64 reference orbit, float32 deltas with rebasing), so
+the room poster keeps exact counts past a million-fold zoom; other families
+iterate in float32 and refuse spacing too fine for it (the descent's worker
+pool covers that case). The room poster reads its own renderer sample from the
+grid; the descent's `escapeGrid` uses it before its workers.
+
+Scene sampling runs on CPU threads: `renderCells` is split into `sampleQuads`
+(the authored sampler, the expensive half) and the fit. `ansi-scene-pool.mjs`
+deals bands of rows to workers that import a scene module exporting a sampler
+factory (`roomSampler(state)` in `room-world.mjs`) and return transferred
+quad buffers; the page fits the newest finished frame. A scene module must be
+pure: per-frame values arrive as plain data (`roomState` in first-room.mjs).
+The next step is the GPU port of these samplers through compile-frik-field.mjs.
+
+Text is never shrunk with the art: `textLayer` (ansi-text.mjs) is a native 8x16
+VGA grid for HUD, panels and captions at every cell size.
+
+## The room's sky traffic / 2026-11-20
+
+`room-sky.mjs` flies things past the room's window: airliners (nav lights and
+cabin windows by night, a contrail by day), small planes, a biplane towing a
+banner (the sampler paints the cloth band; `bannerText` in first-room paints
+its words crisp on device pixels once a glyph is 10 px tall, like the spines), a pigeon close to the glass, a V of geese, a striped
+balloon, a UFO and shooting stars by night, and a rainbow for a while after
+the rain. It is pure: each 30 s slot hashes (slot, per-visit seed) into one
+candidate or a quiet slot, weighted by day, night, rain/snow and storm; a
+candidate that would make a third in the sky is dropped, so every worker
+agrees with no shared state. `roomState` places the events once a frame
+(`skyNow`, plain data); the sampler tests their boxes and inks them in depth
+order: the pigeon in front of the skyline, craft and the Black Knight behind
+it, the rainbow and meteors behind the clouds too. Shapes never shrink below
+one quadrant. `?debug` pins one: `__hq.room.sky('biplane', .4)`; `sky()` lists them.
+The Black Knight is a derelict satellite (foil body, solar wings, mast and
+dish) whose rings roll out thin and dithered behind the city. The city itself
+turns with the clock: `R.CITY` and `R.CITYGLASS` ramps are mixed per frame
+night to day to golden hour, and citySample gives facades a sunlit and a
+shaded side, glass holding the sky, and hardly a lamp on by day.
+
+The window frame resolves as you lean in (it now zooms to 90x): casing,
+groove and bevelled sash, mitred corners, wood grain, chipped paint, a brass
+latch with slotted screws and tarnish, beads on the sill and fog on the glass
+in the rain, a smiley sticker, and initials scratched into the sill.
+
+## The house around the room / 2026-11-20
+
+Wheel out past the room's wide view (minZoom is now -4) and the camera keeps
+pulling back: the bedroom is `ROOM_BOX` ([-2,-1,2,1], the room's own world,
+untouched) inside a cut-away two-storey 1990s house (`room-house.mjs`). The
+room sampler hands every point outside the box to `houseLayer(S, k)`, made
+once a frame. Walls, floors and the roof are drawn in section: hatched poché
+with siding or brick, pink batts, joists and drywall in the cut, shingles on
+sheathing over the rafter. The other rooms keep their own life: the hall's
+night-light, the parents asleep in the TV's flicker, the den's embers and a
+VCR blinking 12:00, the microwave's clock (the room's hour), Dad at the open
+fridge now and then, the car in the garage, boxes and the tree box in the
+attic. Outside: chimney and smoke, a fishbone antenna and a DSS dish, the
+teen's side window glowing CRT cyan onto the garage roof while the PC is on,
+lawn, picket fence, tree, mailbox (flag up), a sodium streetlamp (cone, pool,
+moths), a passing car, neighbours' dark facades, the treeline, and downtown on
+the horizon (citySample at a distance, tallest behind the garage, where the
+bedroom window looks). Outside skins are `HOUSE_SKIN` ramps mixed night to day
+per frame like the city. Detail is gated by `qw`: lines never go below a
+quadrant, courses, joints and print appear when they resolve. Parallax fades
+below z -1 so the room sits still in its cut. `?debug`: `__hq.room.clock(h)`
+holds the room's clock (null: real time).
+
+## One sky, and the flat across the street / 2026-11-20
+
+The room's window and the house's exterior share one sky: `skyDome` in
+room-sky.mjs (gradient by elevation, sun or moon on one arc by the hour, the
+star field, cloud banks), made once a frame. The house samples it in its own
+world; the window maps its glass onto the same world (west toward downtown,
+the city's ground on the house's horizon, 20 house units to one room unit), so
+at any hour the moon or sun and the stars agree inside and out.
+
+The flat (`micro-flat.mjs`) is distance-gated: under 28 quadrants tall it is
+one window lit unlike the city's (FGLOW rose, the screen's green flicker, his
+silhouette once it resolves); closer, `flatLayer` draws his room under one
+light (a clamp lamp with a spot, falloff and his shadow on the wall, the
+monitor's spill and bias halo), with the steel casement, a brick reveal, a
+stone sill, and a sheen on the glass. His monitor runs BITCOIN BILLIONAIRE
+by FIZZPOW, a homage Prime (its author) asked for, all our own pixel art and
+driven by createFlatGame: a pixel guy tapping his PC under a gold marquee,
+coins off the PC, auto miners (second monitor, USB sticks, rig, bot crew,
+ASIC farm) filling his game's room, investments framed on its wall that
+multiply every tap, and a parcel drone crossing his screen and, the other way,
+the window outside; tap either for coins, a x7 tap frenzy or a x4 miner
+overclock. On his wall: an award plate, BITCOIN BILLIONAIRE N YEARS RUNNING
+(yearsRunning from the 6 November 2014 iOS release), a PANDAMANIA BOW QUEST
+poster and a MUMMY'S TREASURE print under the shelf. Every word in the flat is
+painted into its art (pixText, resolving once a font pixel spans ~1.2
+quadrants, an ink smudge before that): no crisp print is laid over it. `flatFacade`
+(via citySample's `keep`) builds his brick walk-up: stacked loft windows,
+lintels, sills, a fire escape, a water tank. Sky labels name an object only
+while the pointer is on it. The UFO resolves up close: shaded hull with seams and
+rivets, round running lamps chasing the rim, a glowing belly, a glass dome over a
+faint pilot (turns, blinks, works a console, waves), and a tractor beam
+(`ufoBeam`: bands rolling down, rising motes) that lights the roofs it falls on.
+The moon (`moon` in room-sky.mjs, inside skyDome) is an infinite zoom, each
+layer gated by its radius in quadrants: a phased moon (the real lunar cycle,
+`daylight().moon`) with maria, craters, earthshine and a halo; a sleepy face
+that winks and follows the pointer; Swiss-cheese holes with two mice; a kid
+in a bobble hat fishing off the lit limb, a star on the hook (a shooting star
+gets caught every 37 s); and inside the star another sky with another moon,
+round again. `placeMoon` moves the camera zone `moon` (max zoom 44) with it.
+
+Charlotte lives in the antenna's guy wire: an orb web (frame on the triangle of
+mast, guy and roof, uneven spokes, a capture spiral with broken strands, dew)
+that resolves with zoom. `charlotteStep` (pure, room-house.mjs) runs her on
+the main thread from the pointer in world units; she flees along spokes and
+the spiral, and a pointer that catches her is wrapped into a cocoon (the OS
+cursor hides over the canvas) until `wiggleOf` sees enough back-and-forth.
+The mailbox spills its mail (`MAIL`); its print is painted crisp glyph by
+glyph, skipping glyphs under the box or a piece on top (no clip masks: they
+cost 60 fps). The microwave's clock is sized to its display window.
+
+## Things to handle in the room / 2026-11-21
+
+`room-floppies.mjs` lays nine disks (two 5.25", seven 3.5") in three piles on
+the desk left of the keyboard; each pile cascades back toward the wall so the
+front strip of every label shows. The layout is pure and shared: the sampler
+paints shells, shutters (steel with a streak of shine), hub rings, slots,
+write-protect tabs and label paper; `room-desk.mjs` (main thread) paints the
+label print crisp, clipped to what the disk above leaves showing, and runs the
+game: tap a pile to lift its top disk (it lifts, casts a shadow, a dashed
+outline shows where it lands), tap or drop on another pile; a click and a knock
+in WebAudio. Points for the first move and for one pile of all nine in release
+order, oldest at the bottom. Saved in localStorage. Crisp print is rasterised
+once per (text, size, ink) and blitted; a clip under the hand stays one rect
+(an even-odd clip made every glyph pixel a stencil draw and cost 70% of the frame).
+
+Print that lives on a surface is sampled into it, not overlaid: the mug's
+WORLD'S OKAYEST SYSOP wraps round the cylinder (u = asin(dx)), bold VGA bits
+once a letter spans 7 quadrants, a row of print before; the X-WING box's title
+is a 3x5 face on its foreshortened cover. Shelf spines, the post-it, the
+poster's line and the Life caption stay crisp text (flat, facing you).
+
+The bed (`room-den.mjs` bed()) is drawn in the floor's one-point perspective:
+x = X sc(w), y = HORIZON + (E - h) sc(w). Faces are found by inverting that per
+plane (front, mattress top, headboard's inner face); the pillow is a height
+field marched front to back along the view ray. A box on the shelf shows its
+top and right side receding toward the vanishing point (`BOX_K`).
+`?debug`: `__hq.room.look(rect)`, `__hq.room.desk` (piles, lift(p), put(p),
+life(), jump(i), quip()).
+
+## Fred, the house gecko on the chimney / 2026-11-21
+
+`room-gecko.mjs` puts a Mediterranean house gecko on the den's chimney stack
+(`FRED_WALL` in room-house.mjs, crown to flare), seen flat to the brick:
+a broad head with lidless copper eyes (vertical slits, wide at night and on the
+hunt, pinched into pinholes by day, a glint toward the moon), the bridle stripe,
+nostrils, ear holes, pale lip scales; blotches and rows of pale tubercles bound
+to his body frame; the pale belly at the flanks; sprawled legs with five digits
+ending in oval lamellate pads and a claw; a tail in bands. About two bricks long
+(`FRED_U`): a lizard squiggle with a gold eye from the street, pads and iris
+veins at the room's 2.4 max zoom. Night and day skins mix like `HOUSE_SKIN`.
+
+He is Charlotte's pattern: `fredStep` (pure, main thread, first-room `fredNow`)
+on the pointer in world units; his plain-data state rides `roomState().fred` to
+the workers, where `fredLayer` poses him once a frame (gait, bent spine, tail
+chain, legs, blink, lick, tongue) and returns a box-culled sampler and a cheap
+brick shadow. Idle: blinks (the eye drawn into its socket: geckos have no lids),
+looks about, curls his tail, licks an eye, darts to a new brick and settles head
+up or down. A pointer within `notice` is stalked (turn, creep, freeze, pupils
+wide, tail tip twitching); in `reach` the tongue flicks out. If the cursor is
+still there it sticks to the pad, the OS cursor hides, and it shows through his
+belly while he digests; he burps it back to the pointer after a moment, sooner
+if the mouse is shaken well away (`wiggleOf`, path only), or when the house
+leaves the screen. Points: `fred:eaten`, `fred:close`. The label
+`FRED · HOUSE GECKO · KEEPS THE CHIMNEY BUG-FREE` shows near the pointer or when
+he is big. `?debug`: `__hq.room.fred` (assign to merge, e.g. `{next: 0}` darts).
+
+## One UI / 2026-11-21
+
+Every scene's chrome is one framework. Nobody draws their own bar, menu
+box or settings box again.
+
+- **The bar** ([ansi-topbar.mjs](ansi-topbar.mjs)): one row of native VGA
+  cells pinned to the top of the viewport, over every scene and the board,
+  always on screen (the room, inside the monitor, the voyage, board pages,
+  full scenes). `topBar().scene(id, {priority, active, subjects, center,
+  setupRows, setupApply})` registers a scene; `.set({place, status, left,
+  right, zoom, fps})` publishes its readouts (values or functions read at
+  paint). The highest-priority active scene is in front: room 20, board
+  page in a panel 15, voyage 10, board 1. `topBar().set({score})` is
+  game-wide. Items are `{id, key, label, icon, on, act}`: clickable, and
+  a keydown flashes its item. Scenes keep row 0 clear (`BAR_PX`).
+- **Panels and options** ([ansi-panel.mjs](ansi-panel.mjs), pure): a panel
+  is a spec `{title, rows, footer, prefer, modal}` of prose, heads, gaps
+  and option rows `{id, key, label, value, hint, primary, keep, act}`.
+  Options are written the BBS way, `[K] Label`: gold keycap in dim
+  brackets, the primary keycap pulses (740 ms), the selected row is lit
+  and marked ▶, an activated row flashes inverse (220 ms). A panel is
+  sized to its content, scrolls when taller than the screen, and a cursor
+  types it in at `TYPE_CPS` (captions `CAPTION_CPS`), one rate for the
+  whole game. `topBar().open/toggle/close(name, specFn)` and
+  `.caption({title, text})`; arrows, Enter, Esc and the option keys work
+  while it is open, over its own rect only: the scene keeps its camera.
+- **Placement** is still [ui-place.mjs](ui-place.mjs): the front scene's
+  subjects (and `center`: in hyperspace, between the portal ball and the
+  bottom edge), the bar and anything registered with `topBar().avoid()`
+  (the corner Ghost) are walls.
+- **SETUP** is `settingsSpec()` in [render-settings.mjs](render-settings.mjs):
+  F2 anywhere opens the same list (render, board and scene rows, every one
+  a keyboard shortcut), the bar's one panel; no scene draws its own (the
+  ship deck too: it is a bar scene, its F1 story from place-story.mjs).
+- **Board pages** ([board-program.mjs](../FriktalHQ/public/board-program.mjs)):
+  no title row, Back/Paint/Setup footer or settings strip; `pageChrome()`
+  hands title, line state, back and paint key to the bar. In a panel a page
+  is laid out on a tall sheet, its blank row runs collapse and the panel
+  gets exactly its rows and columns (`panelGridFor()` in board.mjs).
+
+## The seamless station / 2026-11-21
+
+A station is walked, not ridden: the tram overlay is gone from HQ. One camera
+runs from the system to the arrivals ring. In orbit the wheel (or a click)
+closes on the station (`v.sz`, `stationCamera` in voyage.mjs), and plating
+seams resolve with zoom. Docking flies your courier onto the arm (`v.berth`),
+then the camera goes on into the hub window. The window holds the station's
+painted plate in the voyage's own cells. Each pixel is binned to grey or one
+of 12 hues at two saturations (`PLATE_RAMPS`), shaded by ordered dither.
+Its glass shows the live planet. HQ supplies the plate (`stationPane` in
+station-paint.mjs) and the rect where its walking station paints it. At
+`stationZoomEnd` the window is that rect, and the walking station takes
+over on the same pixels.
+
+Inside, the decks are one strip of plates. The plate you stand on is
+`sceneArt[0]`; the one beside it is `sceneArt[1]` (`art.strip`, its place in
+plates; `stationNeighbour` in station-program.mjs). Walking, that is the next
+screen the way you face (near a deck's end, the deck its lift reaches). It
+warms up off screen, and near its seam its people are drawn once and held, so
+a pan never waits on it. Off a screen edge the camera pans on along the deck.
+Both plates are drawn abutting at what each shows, and you keep walking
+through the seam. Your captain is drawn on both plates at one place on the
+strip (`panCaptain`), so the seam never cuts him. A lift moves the camera
+down or up the cross-section with both decks drawn, and you ride it holding
+your place on screen (`liftCaptain`). The pan is a compositor move:
+`view.setShift` (ansi-fractal.mjs) translates the two retained plates,
+`panProgress` is the one curve, and plates keep their views across renders
+(`assignViews` in board.mjs). Never clip a moving plate every frame. A
+`clip-path` that changes per frame repaints the layer and cost a third of
+the frame. A venue still zooms in through its door and back out of it.
+
+Fullscreen, the painting fills the screen under the one top bar (`bleed`: the
+plate covers its host edge to edge, at the host's aspect). The station is a
+One UI scene (`station`, priority 17). Its place is on the bar with the keys
+[J] Menu, [M] Directory, [B] Inventory, [K] Keepsakes, [V] Classic and
+[I] Framed. The key for what is right here floats over your captain's head
+(`bar.prompt`): [E] Talk to…, [E] Enter…, [U] Release clamps. Everything the
+station says is a panel over the live painting: talk, moments, counters, the
+directory, the menu, inventory, keepsakes and transit. The page's own
+put/prose/action calls become the panel's rows (`stationSheet`). Panels are
+placed around the captain and whoever he talks to, and Esc is the page's way
+back. Only the soul's callsign, a text field, still uses the page. A wheel-out at
+the widest view goes back out through the window. Another fresh wheel-out
+past the hull, U at the helm or the airlock, or U outside undocks. The ship
+backs off the arm into orbit. A soul or an impounded ship is refused, and
+the refusal is shown on screen. The ship's deck opens as a zoom from the
+ship and closes as the zoom back out.
+
+## One flight: orbit to the fractal ground / 2026-11-21
+
+A world is its fractal, at every altitude, on one canvas and one camera
+(`planet-ground.mjs`). The body's escape field (`body.field`) is wrapped onto
+its sphere: (lon, lat) map to `origin + K * (lon, lat)`, the front
+hemisphere carries the portrait and the back one mirrors it, so there is no
+seam. From orbit the set reads as a continent on its sea. The globe radius
+`globeR(D)` doubles every 1/2.2 of voyage depth from orbit down. The sphere is
+exact until it is flat to half a pixel (`R_FLAT`). After that the ground is a
+plane, and every octave of descent is an octave of zoom into the same field.
+The coastline (an escape-count contour that rises with zoom) keeps resolving
+without end.
+
+The cloud shell sits a little above the ground (`R_CLOUD`), so it swells
+faster than the ground. It passes the camera as a white-out and thins away
+below; a low haze shell does the same. Escape values come from the GPU per
+3-row band inside whichever scene-pool worker samples it.
+`gpu-escape.mjs` gained a globe mapping for the curved part; perturbation
+covers the deep flat Mandelbrot. The CPU loop covers only what the GPU
+refuses.
+
+The ship is one object (`shipPose`). She rides hyperspace at the eye, sits
+beside home on the galaxy map, then by her world on the system map. She
+flies to the parking orbit with a retro burn, then down to the screen
+centre. Her position, heading and scale only ever blend; there is never a
+cut. `planet-flight.test.mjs` sweeps D and fails on any jump.
+
+Landing is the descent game riding that camera (`fractal-descent.mjs`).
+The entry turns the world under you onto the landing zone on the seam, with
+heat, charge, storms, thermals, samples, pings and fauna. It ends in a hover.
+The lander is the last stretch: Enter lands and Space brakes. The drop shadow
+is the ship's own outline cast away from the sun. It is far and faint when
+high, then crisp under her at touchdown. Dust kicks up in the ground's own
+colour on landing and take-off. Touchdown is graded PERFECT, SOFT, HARD or
+CRASH, and the first one banks the haul (HQ `bankDescent`).
+
+Hovering, the ground camera is exactly HQ's field camera (`groundView`;
+`state.detail` follows it). The courier survey (Q: ping, cut, tractor; B:
+life and drones; X / R: drone weapon and recall) runs and paints on the same
+ground. Contacts sit where the ground changes class: the seam and the coast
+(`view.coast`). The wheel is altitude, deeper without end; wheel out past the
+first hover, or Esc, climbs back to orbit. Altitude rates are capped
+(`MAX_DD`, `MAX_UP`) so a pooled frame never needs more than a fraction of an
+octave of reprojection.
+
+## The great zoom-out / 2026-11-21
+
+Wheel out of the 3 AM room past the cut-away house and the camera keeps going,
+one `{x, y, z}` with no cuts, down to z -50 (`room-zoomout.mjs`). Each tier
+works in the room's own units (about 1.3 m) from the house as origin, so z can
+go far negative without losing precision; `roomSampler` hands everything past
+the house's band to `zoomSampler` (pure, pooled like the room). Handovers are
+the room's ANSI move, an ordered dither on the quadrant grid: from the house the
+street opens in from the corners as a dithered ring closing on the centre.
+
+| z | tier | module |
+|---|---|---|
+| -4 .. -5.6 | the house in section | room-house.mjs |
+| -5 .. -13 | your street, the neighbourhood, the city | zoom-city.mjs |
+| -13 .. -30 | the region from orbit, the Earth, the Earth and Moon | zoom-earth.mjs |
+| -29 .. -43 | Sol, tonight | zoom-sol.mjs |
+| below -40 | just stars and the Milky Way, without end | zoom-stars.mjs |
+
+The city is an oblique parallel view from the south that cranes to a plan as you
+go out (`obliqueK`): a sample takes the nearest thing standing over it (houses
+with side or front gables, garages, chimneys, trees, lamp heads, downtown towers
+lit floor by floor with beacons) and only then the ground (lawns, drives, pools,
+streets with cars and headlight beams, the freeways' streams, river, bay, docks,
+farmland). Street rows start at their own offsets (T junctions, not a grid);
+whole districts burn LED white, the rest sodium; far off a lamp only wins its
+quadrant with chance `3.2 / qw`. Our house uses the house tier's geometry and
+its lit windows (the teen's CRT, the den's TV).
+
+The Earth is the Black Knight crossing's own globe: `globeChannel` reads
+`globeAtlas` (Natural Earth land, two cloud layers) and `cloudGrain` folds the
+clouds, the coast and clouds gaining octaves on the way down; down at the region
+the atlas's slow fields come from a 33x33 table over the view. One orthographic
+globe straight down over the house, so the region and the whole Earth share the
+house as centre and north as up. The room's hour is local solar time; the date
+sets the season and the Moon. Night lights are lamp densities: a quadrant
+holding n lamps shows light with chance 1 - e^-n, so the suburbs are a speckle
+from the street and a solid glow from orbit (the city's own map up close, towns
+seeded inside a table of the world's lit regions beyond it).
+
+Sol uses JPL's mean elements for the real date; 1 AU is 2^33 units (13x
+compressed so the Sun arrives soon after the Moon); sizes are true or a readable
+minimum that keeps ratios and never outgrows the orbit. The ecliptic is turned so
+the Sun lies the way the globe was lit, and the Moon keeps the Earth tier's
+offset; then the system glides from the Earth to the Sun, the planets fade, and
+the Sun becomes a star. Beyond, `starOctaves` keeps an even density at every
+depth (an octave per doubling, fading in and out) under a Milky Way laid at
+infinity in screen space: no lanes, no links, no names.
+
+Names: `zoomUI` shows the tier's name for a few seconds on arrival and names
+what the pointer is on (YOUR HOUSE, THE RIVER, DOWNTOWN, THE MOON, JUPITER...).
+The camera (`extent`, `wheelRate` in ansi-scene-camera.mjs) keeps the house in
+reach below -6 (half a screen), lets you wander the whole city around -6 to -13,
+stops at -5.8 away from the house (the way back in is over it), and pulls the
+wheel harder the further out you are. The scene pool now posts the newest
+request the moment a frame lands, and the pass governor counts the pool's time.
+`?debug`: `__hq.room.view`, `__hq.room.state`, `perf.art` (new pictures a second).
+
+## The asteroid belt / 2026-11-21
+
+`zoom-belt.mjs` (hooked into `solLayer` by one call) makes the main belt and
+Jupiter's Trojans zoomable all the way down. Rocks are seeded on polar cells
+round the Sun, an octave per doubling (cells 2^35 units down to whatever the
+view resolves); each ring of cells turns rigidly at the Kepler rate of its own
+radius from a fixed epoch, so rocks keep their real orbital speeds while the
+lookup stays exact. Density follows the real belt (4:1 edge, Kirkwood gaps at
+3:1, 5:2, 7:3, 2:1, the big families as bumps) times a clumping noise; the
+Trojans' cells turn with Jupiter. A rock under a quadrant is a speck in its
+centre's own quadrant (an accent ink, so it survives the 2x2 vote; no shimmer);
+from about a quadrant it is a tumbling triaxial ellipsoid with lumps, crater
+octaves and regolith grain whose weights are set once a frame from its size on
+screen, lit from the Sun with a crisp terminator; some carry a moonlet. Each
+frame builds the items over the view and puts them in 8-quadrant buckets.
+Ceres (Occator's faculae, Kerwan, Ahuna Mons), Vesta (Rheasilvia and its peak),
+Pallas, Hygiea and Ida with Dactyl are bodies the camera settles on (titles,
+Ghost lines, awards). Over the belt the wheel has no pull home; the camera may
+go to z 1 anywhere in it. Off the Earth, Sol's tiers now draw past the house's
+own depths (`roomSampler` and `roomPrepare` ask `zoomSpace`), and while the
+clock is held the room keeps the held instant itself (`solWhen`): a
+millisecond is 18 m at Ceres. Something trails Ceres; it shows only to the
+patient (`zoom-belt.test.mjs`).
+
+## The star forge / 2026-11-21
+
+Every star the game draws comes from one pure engine, `star-forge.mjs`:
+`forgeStar({kind, seed, T, R, rot, act, age, companion})` is plain data
+(it crosses to the scene workers); `starRamps(star)` gives eleven inks, one
+per `ROLE` (photosphere, spot, prominence, corona, glow, flare, dust, nebula,
+band, beam, spike) from its blackbody colour (`blackbody` through the CIE
+observer, `starColour` at the eye's saturation: the Sun reads yellow, an M
+dwarf red, an O star blue). `forgeField(star, {t, q, mats, res, glare})` is
+built once a frame (spots, flare, prominences, streamers, octave weights)
+and sampled per point in the star's radii; `q` is one quadrant in radii.
+
+Kinds (`STAR_KINDS`): O, B, A (hot: oblate, gravity-darkened, wind rays),
+F, G, K, M (dwarfs: boiling granulation, supergranular faculae, spot groups
+in the belts on differential rotation, prominences, spicules, flares with
+two ribbons and an ejection, helmet streamers; M flare stars with huge
+starspots and frequent strong flares), RG and RSG (a few huge convective
+cells, a ragged breathing limb, dust), WD, NS (sweeping beams, a wind
+nebula), BD (banded), WR (expanding clumpy shells, a dust pinwheel), PROTO
+(edge-on disc, lit hourglass lobes, jets with moving knots), and a
+`companion` for binaries.
+
+Detail is world-anchored: every octave fades in between 1.6 and 4.5
+quadrants and out once it is wider than the view, so zooming never
+shimmers. The light is a dithered gradient: a bloom in screen quadrants
+(tight core, long wing) plus a glow in radii, a lens ring and diffraction
+spikes while the star is small, the dust around it lit in its colour; its
+faint edge dissolves on an ordered dither anchored to the star.
+
+Where it draws: the great zoom-out's Sun (`zoom-sol.mjs` `SOL_STAR`,
+`SOL_MATS`; its inks are `SOL_<ROLE>` in room-world.mjs) and the Sun as a
+star past Sol (`room-zoomout.mjs` sunStar); the Sun's surface goes down to
+a view 1/180 of its radius (`SUN_GROUND`). The voyage forges each system's
+star (`voyage.mjs` STARS, HQ's kinds by `starKindOf`) and draws it in the
+system view, in the orbit sky and as a star-coloured point on the galaxy
+map (`V.SUN`, `V.KIND`). Review sheet: `star-forge.html` (all kinds,
+`?t=` holds the clock, `?only=KIND&r=` one filling the screen).
+
+Second pass (2026-11-22): granules are a weighted (Apollonius) Voronoi field
+whose cells breathe in size, warped by crossed table waves, with lanes only
+once cells are about eleven quadrants wide (smaller, they are soft domes);
+supergranules are a coarser cell network whose borders carry the faculae.
+Prominences are arcades of glowing threads, orange-gold at feet planted a
+hair into the disc, rose-orange and translucent higher up; they sway, twist,
+and some tear open at the crown and fling blobs that cool and fade. The
+corona, polar plumes, god rays and outward flow come from per-frame angular
+tables (a diamond angle, no atan2). Ejections are expanding loops of
+white-gold to orange plasma that fade smoothly; flare ribbons are hot and
+fibrous. Inside a bright star's glare the sky is black. The pulsar's wind
+nebula has a tilted torus with wisps, kinked knotted jets, synchrotron haze
+and a filament cage. HQ's galaxy map passes each system's star kind
+(`courierStarKind`, courier-universe.mjs).
+
+Third pass (2026-11-22): prominences and ejections are drawn as light in
+the Sun's own inks, not as strokes: arches are soft dense tubes (brightest
+at a glowing base that rises out of the limb, streaked along the field,
+translucent aloft) whose feathered light is laid over the corona; a torn
+arch's crown pinches off into lava-lamp metaballs (merging, stretching into
+lobes, cooling white-gold to orange to rose-amber, fading smoothly), and
+both cast a wide glow on the corona and the limb under them. Arcades also
+stand on the face of the disc, leaning with the curve and with the eye
+(`forgeField(..., {eye: [x, y, viewHeight]})`, zoom-sol passes the view),
+pooling light below and casting their shadow down-light. The photosphere is
+a height field: granule domes shaded against an upper-left light and read
+again where the parallax-leaned view ray lands (so relief slides as you pan),
+sunspot pits with lit far walls; the finer octaves (6x convective sub-cells
+with magnetic bright points and fibrous threads in the lanes, 36x and 216x
+turbulence) take the same shift, at most three cell lookups a point.
+`/studies/star-forge` serves the type sheet (server.mjs).

@@ -81,7 +81,7 @@ export function globeChannel(u,v,world,channel){
  const read=(a,b)=>globeAtlas[(base+b*384+a)*4+channel];
  return ((1-fx)*read(ix,iy)+fx*read(jx,iy))*(1-fy)+((1-fx)*read(ix,jy)+fx*read(jx,jy))*fy;
 }
-function cloudGrain(x,y){
+export function cloudGrain(x,y){ // also folds the room zoom-out's Earth clouds (zoom-earth.mjs)
  const i=Math.floor(x),j=Math.floor(y),fx=smooth(x-i),fy=smooth(y-j);
  const a=Math.cos(i*13+j*27)*Math.sin(i*17-j*11),b=Math.cos((i+1)*13+j*27)*Math.sin((i+1)*17-j*11);
  const c=Math.cos(i*13+(j+1)*27)*Math.sin(i*17-(j+1)*11),d=Math.cos((i+1)*13+(j+1)*27)*Math.sin((i+1)*17-(j+1)*11);

@@ -278,11 +278,16 @@ export function ansiLightPulse(lamp,time,seed=0,held=false){
  return 1-(lamp.depth??1)*(1-wave);
 }
 
+// The white core stays a restrained hot centre (at most about .3 of the
+// kernel) instead of clipping to white as passes sharpen.
+export const ansiBloomWhiteCap=.3;
 export function ansiBloomProfile(pass=1){
  const detail=Math.max(0,Math.min(7,pass-1));
- return {radius:1.25/(1+detail*.75),white:.08+detail*.09};
+ return {radius:1.25/(1+detail*.75),white:Math.min(ansiBloomWhiteCap,.08+detail*.032)};
 }
-// Bands are additive. A later glyph never erases an earlier cell's ground.
+// Bands layer in order. Glows combine per pixel by the brighter ink (lighten),
+// so stacked bands never sum to clipped white; a later glyph never erases an
+// earlier cell's ground.
 export function paintAnsiInkBands(bands,{pass,age=0,reduced=false,animated=false,receive=()=>true,glyph,bloom}) {
  for(const band of bands) {
   if(band.pass>pass)break;
@@ -398,9 +403,9 @@ export function createAnsiLightPainter(doc){
    if(halo)this.glow(ctx,{x,y,width:2*radius*halo*aspect,height:2*radius*halo,
     color,power:power*.77,pass,profile:{white:0,falloff}});
    if(core)this.glow(ctx,{x,y,width:2*radius*core*aspect,height:2*radius*core,
-    color,power,pass,profile:{white,falloff:'tight'}});
+    color,power,pass,profile:{white:Math.min(ansiBloomWhiteCap,white),falloff:'tight'}});
   },
-  glow(ctx,{x,y,width,height,color,power,pass=1,kind='point',blend='lighter',profile}){
+  glow(ctx,{x,y,width,height,color,power,pass=1,kind='point',blend='lighten',profile}){
    if(power<=0||width<=0||height<=0)return;
    const key=[color,pass,kind,profile?.white,profile?.falloff].join('/');
    let kernel=kernels.get(key);

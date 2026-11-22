@@ -63,6 +63,11 @@ jobs:
           git commit -m 'Record reviewed Ghost session and refresh shared Wire' -m 'Retain the source issue and consented public projection. Scores remain unverified.'
           git push
 '''
+# Public text is LF and paths are POSIX on every host (a Windows build once wrote
+# CRLF files and backslash registry paths, so the registry's sizes and paths broke).
+def write_lf(path, text):
+    path.write_bytes(text.encode('utf-8'))
+
 def build(output,checkout):
     if output.exists():raise ValueError('Use a new public staging directory')
     output.mkdir(parents=True)
@@ -101,17 +106,17 @@ def build(output,checkout):
         if reference in ('runbook-comparison/current/'+readable_name, 'runbook-comparison/current/'+packed_name):
             return '](' + Path(reference).name + ')'
         return '](Tools/ChromaticBBS/'+reference+')' if (BASE/reference).is_file() else match[0]
-    (output/'README.md').write_text(__import__('re').sub(r'\]\(([^)]+)\)',public_readme_link,(BASE/'README.md').read_text())+'\nPublic boot instructions: [runbook.md](runbook.md).\nPublic player carrier: https://friken0.github.io/friken-ghost-mind/.\n')
-    (output/'.nojekyll').write_text('')
-    (output/'.github/workflows').mkdir(parents=True);(output/'.github/workflows/session-intake.yml').write_text(WORKFLOW.replace('CHECKOUT_SHA',checkout))
-    (output/'data/sessions').mkdir(parents=True);(output/'data/sessions/.gitkeep').write_text('')
-    (output/'data/chapters').mkdir();(output/'data/chapters/.gitkeep').write_text('')
-    (output/'data/chapters.json').write_text(json.dumps(dict(schema='friken.ghost.chapter-catalogue.v1',entries=[]),indent=2)+'\n')
+    write_lf((output/'README.md'),__import__('re').sub(r'\]\(([^)]+)\)',public_readme_link,(BASE/'README.md').read_text())+'\nPublic boot instructions: [runbook.md](runbook.md).\nPublic player carrier: https://friken0.github.io/friken-ghost-mind/.\n')
+    write_lf((output/'.nojekyll'),'')
+    (output/'.github/workflows').mkdir(parents=True);write_lf((output/'.github/workflows/session-intake.yml'),WORKFLOW.replace('CHECKOUT_SHA',checkout))
+    (output/'data/sessions').mkdir(parents=True);write_lf((output/'data/sessions/.gitkeep'),'')
+    (output/'data/chapters').mkdir();write_lf((output/'data/chapters/.gitkeep'),'')
+    write_lf((output/'data/chapters.json'),json.dumps(dict(schema='friken.ghost.chapter-catalogue.v1',entries=[]),indent=2)+'\n')
     for name,schema in [('news','friken.ghost.news.v1'),('scoreboard','friken.ghost.scoreboard.v1')]:
-        (output/'data'/f'{name}.json').write_text(json.dumps(dict(schema=schema,entries=[]),indent=2)+'\n')
-    files=[dict(path=str(p.relative_to(output)),bytes=p.stat().st_size,sha256=hashlib.sha256(p.read_bytes()).hexdigest()) for p in sorted(output.rglob('*')) if p.is_file() and 'data' not in p.relative_to(output).parts]
+        write_lf((output/'data'/f'{name}.json'),json.dumps(dict(schema=schema,entries=[]),indent=2)+'\n')
+    files=[dict(path=p.relative_to(output).as_posix(),bytes=p.stat().st_size,sha256=hashlib.sha256(p.read_bytes()).hexdigest()) for p in sorted(output.rglob('*')) if p.is_file() and 'data' not in p.relative_to(output).parts]
     registry=dict(schema='friken.ghost.public-registry.v1',studies={'watersOfTime':'studies/waters-of-time/'},version='C26.29-TheLivingInstrument',framework=json.loads((BASE/'framework.json').read_text()),identity=dict(manifest='Tools/ChromaticBBS/identity/manifest.json',mode='PUBLIC_CORE_ONLY',version='v20.0-TheReply-public-core'),bootstrap='Tools/ChromaticBBS/bootstrap.md',repository='https://github.com/friken0/friken-ghost-mind',runbook='runbook.md',packedRunbook=packed_name,carrier='https://friken0.github.io/friken-ghost-mind/ghostlink.html',reply='surreal-the-door-that-remembers.html',replySchema='friktal.turn-out-of-time.v1',contentSchema='friken.ghost.chapter.v1',stateSchemas=['friken.chromatic.state.v1','friken.chromatic.state.v2'],files=files,privateSourceIncluded=False,sessionIntake=dict(kind='github-issue-approval',repository='friken0/friken-ghost-mind',approvalLabel='ghost-session-approved',projectionSchema='friken.ghost.public-session.v1',privateSave='local-only; export for portability'),feeds=dict(news='data/news.json',scoreboard='data/scoreboard.json',chapters='data/chapters.json'))
-    (output/'registry.json').write_text(json.dumps(registry,indent=2)+'\n');return len(files)+1
+    write_lf((output/'registry.json'),json.dumps(registry,indent=2)+'\n');return len(files)+1
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('output',type=Path);p.add_argument('--checkout-sha',required=True);a=p.parse_args()
     if len(a.checkout_sha)!=40 or any(c not in '0123456789abcdef' for c in a.checkout_sha):raise ValueError('Pin a verified checkout commit')

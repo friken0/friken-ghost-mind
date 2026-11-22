@@ -1,7 +1,7 @@
 export const config = /*json-start*/{
   "mainAssemblyName": "InfiniGenAudio.dll",
   "resources": {
-    "hash": "sha256-PbOYEyHROkDglewC+IzE3I0RvZMChkYc26YxowSDg8Y=",
+    "hash": "sha256-infkDHrk9fQFT03tFFL3yPvvyjMl5DuazUHMOZYY3Nk=",
     "jsModuleNative": [
       {
         "name": "dotnet.native.js"
@@ -15,89 +15,94 @@ export const config = /*json-start*/{
     "wasmNative": [
       {
         "name": "dotnet.native.wasm",
-        "integrity": "sha256-TZ0cVB7l+kMEPVVLXuPHl5O7euDdIjVBeIL6ukA2Cv8="
+        "hash": "sha256-k6n9csdYlzL0l9jkj8wm377AanBozcpZV0K9DLGJSR4="
       }
     ],
     "coreAssembly": [
       {
         "virtualPath": "InfiniGenAudio.wasm",
         "name": "InfiniGenAudio.wasm",
-        "integrity": "sha256-CZCuBm3f0qMf3Iw8L6e1iekzpJ5Af8WNoQ/BrzsqeZg="
+        "hash": "sha256-As8eVm0gaVbHYQ1ei8ZcvT+/qm826GpqCrMhFgew18w="
       },
       {
         "virtualPath": "System.Collections.Concurrent.wasm",
         "name": "System.Collections.Concurrent.wasm",
-        "integrity": "sha256-nxdZ62CqOZn8bNPj/X3xzGhtURQEcXU3DqwWz17lID8="
+        "hash": "sha256-G/n7vvZJlkI46areX33NeOxTvkd36NxOTqC2JpiXXx8="
       },
       {
         "virtualPath": "System.Collections.wasm",
         "name": "System.Collections.wasm",
-        "integrity": "sha256-hAkD60YQvpkwEcyD+Z0KFxiNfwW8InaxBfsewB+Ny4g="
+        "hash": "sha256-D7B8+HeXBWucfv2TFkKkKy2CiszFMyA2S/gKTFC0kAQ="
       },
       {
         "virtualPath": "System.Console.wasm",
         "name": "System.Console.wasm",
-        "integrity": "sha256-scReTU7Xmz5TIgHfNgJzF1cFjvVYMat9cF7uS1fw0Xg="
+        "hash": "sha256-ljUcMgmb5JjDaEPHfNBdr1H7uOzBkKjoYowHaYWJMco="
       },
       {
         "virtualPath": "System.IO.Pipelines.wasm",
         "name": "System.IO.Pipelines.wasm",
-        "integrity": "sha256-ybH+sm0M8AtVcGVSt7C5l6WYbkAVqPv9y8rjm7FFjH8="
+        "hash": "sha256-amMIZxfjKiPxhYTQmJV3kp2p5j+sYYwNj2urD63o4Uo="
       },
       {
         "virtualPath": "System.Linq.wasm",
         "name": "System.Linq.wasm",
-        "integrity": "sha256-Gk5VuIaPqOCaCCsTBqWbaWOwJtB3iz0Z5C4BU3bInsw="
+        "hash": "sha256-Pw7Fk1w1DPBAAkk7h1QIQDwfGNPgrTyqqteWAXxcWNw="
       },
       {
         "virtualPath": "System.Memory.wasm",
         "name": "System.Memory.wasm",
-        "integrity": "sha256-I3cjVZRaM6k7Y5szeO3b4VGPg9ua1vlP3RACLx4NdeQ="
+        "hash": "sha256-moxauWvSlNn8OCElV5sQ14rh3k8v9pY29MjSsoFmyBA="
       },
       {
         "virtualPath": "System.Private.CoreLib.wasm",
         "name": "System.Private.CoreLib.wasm",
-        "integrity": "sha256-mYUrHHqr8R6Ppra0tcTYMI8aySfbAb3H2B0evrT4yWU="
+        "hash": "sha256-uRBfBcYlnjkIcd+C+M/4pf8Z586WOcNGHaU4L7G9+/E="
       },
       {
         "virtualPath": "System.Private.Uri.wasm",
         "name": "System.Private.Uri.wasm",
-        "integrity": "sha256-TS7lUitzF8FY6UxeK7UKrmywtjLYFsiidFVX1bcZf8o="
+        "hash": "sha256-DqkbS7bC7Sp8ZkLxlXRusUOGdLYjYtD4hNqXmsKnRSM="
       },
       {
         "virtualPath": "System.Runtime.wasm",
         "name": "System.Runtime.wasm",
-        "integrity": "sha256-fJ04ALuziMFPrCLDfPaXbkYAUwAZiBiMay+OYHM6xEs="
+        "hash": "sha256-n7OBZlgSof2S/D/PYRmJZJA834GBEgkNtT+/Oxdrwzo="
       },
       {
         "virtualPath": "System.Runtime.InteropServices.JavaScript.wasm",
         "name": "System.Runtime.InteropServices.JavaScript.wasm",
-        "integrity": "sha256-wWax10/CYfF16Q3O5fRfHf2BajnrwamrLvz9DCyC3ZM="
+        "hash": "sha256-xLgynKM9f8IpBlZETyaS9FrbUjBbZWGpbSHncoezWvs="
       },
       {
         "virtualPath": "System.Security.Cryptography.wasm",
         "name": "System.Security.Cryptography.wasm",
-        "integrity": "sha256-g+PSEkvrxMN6pb+L46lq/GAJySfDT87GHj+vWx4IP/0="
+        "hash": "sha256-2GLxDhIiR+Ly59SH48qcqHTVswEKNUg9vP7U3ouC/iU="
       },
       {
         "virtualPath": "System.Text.Encodings.Web.wasm",
         "name": "System.Text.Encodings.Web.wasm",
-        "integrity": "sha256-3yaisy4Oi9udlE4vSIiTc98V/0Yf6udYdwfYIIOhOCQ="
+        "hash": "sha256-//YQDIj5LEfg2mNzinabgn/eGYZV4hzzAdMyf5IFon0="
       },
       {
         "virtualPath": "System.Text.Json.wasm",
         "name": "System.Text.Json.wasm",
-        "integrity": "sha256-0/91XtF7EBXnQeijFj2dyTY/9DPvPEqmd7b+nqjCkVc="
+        "hash": "sha256-3hBNfXylniAu+MstqFL7BLIHmsCZ0xKMPFdWVnVa55A="
       },
       {
         "virtualPath": "System.Text.RegularExpressions.wasm",
         "name": "System.Text.RegularExpressions.wasm",
-        "integrity": "sha256-OpA06k9zFaFiHZm8DItYc89bY+6Nz2kit3gy6hiJjvU="
+        "hash": "sha256-h8rTeE5wvcm1X9nF4UkQMv/jA+FEtIDGwKo0lPIMrRY="
       },
       {
         "virtualPath": "System.Threading.wasm",
         "name": "System.Threading.wasm",
-        "integrity": "sha256-gdmJLI1Rwh9iFkyl4IlgfABPyKoa4QmnCI6Qn+qmFgc="
+        "hash": "sha256-UXav1kBxOwI/Avy+KGSLsdJi3b33Cy235uU0UngVKiw="
+      },
+      {
+        "virtualPath": "aot-instances.wasm",
+        "name": "aot-instances.wasm",
+        "hash": "sha256-ZKYH8qGQXmng3POhMUcorr9bMYF+uQANtiduldY9GFo="
       }
     ],
     "assembly": []

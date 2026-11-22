@@ -73,7 +73,7 @@ if args.reply_voice:
         exported = subprocess.check_output(['node', '--input-type=module', '-e',
             "import {TURN_OUT_OF_TIME} from './turn-out-of-time-data.mjs'; process.stdout.write(JSON.stringify(TURN_OUT_OF_TIME));"], cwd=base)
         voice_packet = json.loads(exported)
-    if voice_pack.get('schema') != 'friktal.reply-voice.v1' or voice_pack.get('reply') != voice_packet.get('id'):
+    if voice_pack.get('schema') != 'friktal.reply-voice.v2' or voice_pack.get('reply') != voice_packet.get('id'):
         parser.error('The voice pack must belong to this reply')
     voice_recordings = voice_pack.get('recordings')
     if not isinstance(voice_recordings, dict) or not 0 < len(voice_recordings) <= 384:

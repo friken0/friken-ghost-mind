@@ -7,8 +7,10 @@ export const ansiFontData='data:font/woff;base64,d09GRgABAAAAAFg4AA4AAAABE/wAAgA
 let fontPromise=null;
 export function ensureAnsiFont(){
  if(fontPromise)return fontPromise;
- if(typeof FontFace==='undefined'||typeof document==='undefined')return Promise.resolve(false);
- fontPromise=(async()=>{const face=new FontFace(ansiFontFamily,`url("${ansiFontData}")`,{weight:'normal',style:'normal'});await face.load();document.fonts.add(face);return true;})();return fontPromise;
+ // Pages add the face to document.fonts; scene workers to their own self.fonts.
+ const fonts=typeof document!=='undefined'?document.fonts:globalThis.fonts;
+ if(typeof FontFace==='undefined'||!fonts)return Promise.resolve(false);
+ fontPromise=(async()=>{const face=new FontFace(ansiFontFamily,`url("${ansiFontData}")`,{weight:'normal',style:'normal'});await face.load();fonts.add(face);return true;})();return fontPromise;
 }
 export function intersectAnsiRects(a,b){const left=Math.max(a.left,b.left),top=Math.max(a.top,b.top),right=Math.min(a.right,b.right),bottom=Math.min(a.bottom,b.bottom);return right>left&&bottom>top?{left,top,right,bottom,width:right-left,height:bottom-top}:null;}
 export function ansiVisibleClip(element,rootRect){

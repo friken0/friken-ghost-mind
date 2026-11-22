@@ -1,4 +1,4 @@
-import {mountAudio,normalizeVoice} from './audio.mjs';
+import {mountAudio} from './audio.mjs';
 /* Browser neural route. Trusted, pinned Kokoro runtime; chapter data never
  * becomes code. Weights download on first read, inference stays in the worker. */
 export const neuralCast={ghost:[['am_michael','Michael / American male'],['am_onyx','Onyx / American male'],['am_adam','Adam / American male'],['bm_lewis','Lewis / British male'],['am_fenrir','Fenrir / American male'],['bm_fable','Fable / British male'],['bm_george','George / British male']],companion:[['af_heart','Heart / American female'],['af_bella','Bella / American female'],['bf_emma','Emma / British female']]};
@@ -72,7 +72,7 @@ export function createNeuralAssetCache(config,{fetch:network=globalThis.fetch.bi
  * Stable across page/build reloads on the same origin. No network fetch.
  * Bounded 512 clips / 256 MiB; corrupt entries are discarded and regenerated. */
 export function createNeuralPcmCache(config,{caches:store=globalThis.caches,crypto:crypt=globalThis.crypto,origin=globalThis.location?.origin||'https://friken.invalid',report=()=>{}}={}){
- const name='friken-kokoro-generated-pcm-v1',available=!!store&&!!crypt?.subtle;let opened=null,disabled=false;const writes=new Set(),inventory=new Map();let inventoryReady=null,totalBytes=0;
+ const name='friken-kokoro-generated-pcm-v2',available=!!store&&!!crypt?.subtle;let opened=null,disabled=false;const writes=new Set(),inventory=new Map();let inventoryReady=null,totalBytes=0;
  const digest=async bytes=>[...new Uint8Array(await crypt.subtle.digest('SHA-256',bytes))].map(n=>n.toString(16).padStart(2,'0')).join('');
  const keyFor=async(text,voice,speed)=>origin+'/.friken-local-pcm/'+await digest(new TextEncoder().encode(JSON.stringify([1,config.sha256,config.revision,config.model,config.device,config.dtype,text,voice,speed])));
  async function cache(){if(!available||disabled)return null;try{return await (opened??=store.open(name));}catch(error){disabled=true;report({type:'pcm-cache',state:'unavailable',text:'Generated voice stays in memory: '+error.message});return null;}}
@@ -90,6 +90,36 @@ export function createNeuralPcmCache(config,{caches:store=globalThis.caches,cryp
    report({type:'pcm-cache',state:'stored',clips:inventory.size,bytes:totalBytes,text:'Generated voice / saved locally / '+inventory.size+' clips'});return true;
   }catch(error){report({type:'pcm-cache',state:'write-failed',text:'Voice cache full or unavailable / memory playback continues / '+error.message});return false;}}
  return {name,available,keyFor,get,put(text,message){const task=put(text,message);writes.add(task);void task.finally(()=>writes.delete(task));return task;},async flush(){await Promise.all([...writes]);}};
+}
+/** One compiled cue phrase (voice-cues.mjs parts: {text} | {ipa}) through
+ * pinned Kokoro: text parts are phonemized by Kokoro's own G2P (captured at
+ * its tokenizer, no audio made), IPA parts are used as written, and the joined
+ * phoneme string is spoken once. The only synthesis path: the browser worker
+ * (installed by source), render-call-voice.mjs and render-reply-voice.mjs.
+ * Self-contained: it may not reference anything outside its own body. */
+export async function kokoroPhrase(engine,parts,{voice,speed}){
+  const tokenizer=engine.tokenizer,STOP={},began=performance.now();
+  if(typeof tokenizer!=='function')throw Error('Pinned Kokoro tokenizer contract changed');
+  if(!Array.isArray(parts)||!parts.length||parts.length>200)throw Error('A bounded cue phrase is required');
+  async function g2p(text){
+    let phonemes=null;engine.tokenizer=new Proxy(tokenizer,{apply(target,self,args){phonemes=args[0];throw STOP;}});
+    try{await engine.generate(text,{voice,speed});}catch(error){if(error!==STOP)throw error;}finally{engine.tokenizer=tokenizer;}
+    if(typeof phonemes!=='string')throw Error('Pinned Kokoro phoneme capture unavailable');
+    return phonemes;
+  }
+  const pieces=[];
+  for(const part of parts){
+    if(typeof part.ipa==='string'){pieces.push(part.ipa);continue;}
+    if(typeof part.text!=='string')throw Error('Cue phrase part needs text or ipa');
+    const said=/[A-Za-z0-9]/.test(part.text)?await g2p(part.text):part.text.trim();
+    pieces.push((/^\s/.test(part.text)?' ':'')+said+(/\s$/.test(part.text)?' ':''));
+  }
+  const phonemes=pieces.join('').replace(/\s+/g,' ').trim();
+  if(!phonemes||phonemes.length>2000)throw Error('Cue phrase is empty or too long for one Kokoro call');
+  const phonemizeMs=performance.now()-began,{input_ids}=tokenizer(phonemes,{truncation:true});
+  const out=await engine.generate_from_ids(input_ids,{voice,speed});
+  if(out.sampling_rate!==24000||!out.audio.length)throw Error('Kokoro returned no audio');
+  return {audio:out.audio,sampleRate:out.sampling_rate,phonemes,phonemizeMs};
 }
 function neuralWorker(config){
   let model,loading,queue=[],running=false,engineInfo;const downloads=new Map();
@@ -123,15 +153,9 @@ function neuralWorker(config){
   async function drain(){
     if(running)return;running=true;
     while(queue.length){const job=queue.shift(),dequeued=performance.now();postMessage({type:'started',id:job.id});
-      try{const engine=await load();postMessage({type:'synthesizing',id:job.id});postMessage({type:'status',text:'Kokoro / generating '+job.voice+' locally / captions available'});const began=performance.now(),tokenizer=engine.tokenizer;let phonemes='',audio,phonemeAt=began;
-        if(typeof tokenizer!=='function')throw Error('Pinned Kokoro tokenizer contract changed');
-        // Capture the actual G2P string already sent to the verified runtime.
-        // Proxy preserves the callable tokenizer and all of its properties;
-        // no second phonemization, sentence split or inference is introduced.
-        engine.tokenizer=new Proxy(tokenizer,{apply(target,self,args){phonemes=args[0];phonemeAt=performance.now();return Reflect.apply(target,self,args);}});
-        try{audio=await engine.generate(job.text,{voice:job.voice,speed:job.speed});}finally{engine.tokenizer=tokenizer;}
-        if(typeof phonemes!=='string'||!phonemes.length||phonemes.length>24000)throw Error('Pinned Kokoro phoneme capture unavailable');
-        postMessage({type:'audio',id:job.id,phonemes,samples:audio.audio,sampleRate:audio.sampling_rate,metrics:{...engineInfo,generateMs:performance.now()-began,phonemizeMs:phonemeAt-began,modelMs:performance.now()-phonemeAt,queueMs:dequeued-job.queuedAt,loadMs:began-dequeued,audioSeconds:audio.audio.length/audio.sampling_rate}},[audio.audio.buffer]);
+      try{const engine=await load();postMessage({type:'synthesizing',id:job.id});postMessage({type:'status',text:'Kokoro / generating '+job.voice+' locally / captions available'});const began=performance.now();
+        const said=await kokoroPhrase(engine,job.parts,{voice:job.voice,speed:job.speed});
+        postMessage({type:'audio',id:job.id,phonemes:said.phonemes,samples:said.audio,sampleRate:said.sampleRate,metrics:{...engineInfo,generateMs:performance.now()-began,phonemizeMs:said.phonemizeMs,modelMs:performance.now()-began-said.phonemizeMs,queueMs:dequeued-job.queuedAt,loadMs:began-dequeued,audioSeconds:said.audio.length/said.sampleRate}},[said.audio.buffer]);
       }catch(error){postMessage({type:'error',id:job.id,message:error.message});}
     }running=false;
   }
@@ -161,7 +185,7 @@ export function mountNeuralVoice({status,level,talking,audio,metrics=()=>{},work
   }
   function ensureWorker(){
     if(worker)return;
-    const url=URL.createObjectURL(new Blob(['const createNeuralAssetCache='+createNeuralAssetCache.toString()+';('+neuralWorker.toString()+')('+JSON.stringify({...neuralRelease,...neuralProfiles[profile]})+');'],{type:'text/javascript'}));
+    const url=URL.createObjectURL(new Blob(['const createNeuralAssetCache='+createNeuralAssetCache.toString()+';const kokoroPhrase='+kokoroPhrase.toString()+';('+neuralWorker.toString()+')('+JSON.stringify({...neuralRelease,...neuralProfiles[profile]})+');'],{type:'text/javascript'}));
     try{worker=new Worker(url,{type:'module'});}finally{URL.revokeObjectURL(url);}
     worker.onmessage=event=>{const m=event.data;
       if(m.type==='status'){status(m.text);return;}
@@ -187,22 +211,24 @@ export function mountNeuralVoice({status,level,talking,audio,metrics=()=>{},work
       if(!job.started){clearTimeout(job.timer);jobs.delete(id);inflight.delete(job.key);}}
     workState();}
     if(source){source.onended=null;try{source.stop();}catch{}source.disconnect();source=null;}
-    cancelAnimationFrame(raf);raf=0;level?.(0);talking?.(false);audio.speaking(false);finish?.();finish=null;
+    cancelAnimationFrame(raf);raf=0;level?.(0);talking?.(false);finish?.();finish=null;
   }
   async function unlock(){
     const graph=await audio.unlock();context=graph.context;return graph;
   }
-  async function prepare(text,{voice,speed=1,reuse=true}){
-    if(typeof text!=='string'||!text.trim()||text.length>24000||!Object.values(neuralCast).some(cast=>cast.some(([id])=>id===voice))||!Number.isFinite(speed)||speed<.5||speed>2)throw Error('An explicit supported neural voice and bounded passage are required');
+  // parts: one compiled cue phrase (voice-cues.mjs); speed: phraseSpeed(seg).
+  async function prepare(parts,{voice,speed=1,reuse=true}){
+    const text=Array.isArray(parts)?JSON.stringify(parts):null;
+    if(!text||!parts.length||text.length>24000||!parts.every(p=>typeof p.ipa==='string'||typeof p.text==='string')||!Object.values(neuralCast).some(cast=>cast.some(([id])=>id===voice))||!Number.isFinite(speed)||speed<.5||speed>2)throw Error('An explicit supported neural voice and bounded passage are required');
     const own=epoch,key=keyFor(text,voice,speed),cached=reuse?cache.get(key):null;
     if(cached)return {...cached,epoch:own};
     if(reuse&&disk.available){const stored=await disk.get(text,voice,speed);if(own!==epoch)throw Error('cancelled');if(stored){remember(key,stored);workState();return {...stored,epoch:own};}}
     ensureWorker();let job=inflight.get(key);
     if(!job){
       if(jobs.size>=4)throw Error('Neural look-ahead limit reached');
-      const id=++request;job={id,key,text,voice,speed,started:false,waiters:[],timer:0};deadline(job);
+      const id=++request;job={id,key,text,parts,voice,speed,started:false,waiters:[],timer:0};deadline(job);
       jobs.set(id,job);inflight.set(key,job);workState();
-      worker.postMessage({type:'generate',id,text,voice,speed});
+      worker.postMessage({type:'generate',id,parts,voice,speed});
     }
     return await new Promise((resolve,reject)=>job.waiters.push({resolve,reject,epoch:own}));
   }
@@ -210,16 +236,18 @@ export function mountNeuralVoice({status,level,talking,audio,metrics=()=>{},work
     if(voice!==undefined&&message.voice!==voice)throw Error('Prepared PCM does not match the selected voice');
     const own=epoch;if(!message.recorded&&message.epoch!==own)throw Error('cancelled');await unlock();if(epoch!==own)throw Error('cancelled');
     const samples=message.samples;if(!(samples instanceof Float32Array)||!samples.length||samples.length>24000*90||message.sampleRate!==24000)throw Error('Invalid neural audio buffer');
-    const normal=normalizeVoice(samples);audio.voiceReceipt(role,{voice:message.voice,inputRms:normal.inputRms,outputRms:normal.outputRms,gain:normal.gain});
-    if(normal.peak<.00001)throw Error('Neural voice returned silent PCM; captions remain unread');
-    const buffer=context.createBuffer(1,samples.length,message.sampleRate);buffer.copyToChannel(normal.samples,0);
+    // Phrases arrive realized and levelled (voice-master realizePhrase); the
+    // bus plays them as they are. The receipt reports what actually plays.
+    let energy=0,peak=0;for(const v of samples){energy+=v*v;peak=Math.max(peak,Math.abs(v));}const rms=Math.sqrt(energy/samples.length);audio.voiceReceipt(role,{voice:message.voice,inputRms:rms,outputRms:rms,gain:1});
+    if(peak<.00001)throw Error('Neural voice returned silent PCM; captions remain unread');
+    const buffer=context.createBuffer(1,samples.length,message.sampleRate);buffer.copyToChannel(samples,0);
     analyser??=context.createAnalyser();analyser.fftSize=512;
     source=context.createBufferSource();source.buffer=buffer;source.connect(analyser);analyser.disconnect();analyser.connect(audio.graph().voice);const playing=source;
     const started=context.currentTime,pcm=new Float32Array(512);
     return await new Promise((resolve,reject)=>{
-      finish=()=>resolve({played:false,cancelled:true});playing.onended=()=>{if(epoch!==own){resolve({played:false,cancelled:true});return;}const elapsed=context.currentTime-started;cancelAnimationFrame(raf);raf=0;playing.disconnect();if(source===playing)source=null;level?.(0);talking?.(false);audio.speaking(false);finish=null;if(context.state!=='running'||elapsed<buffer.duration*.95){reject(Error('Audio playback ended before its PCM clock completed; captions remain unread'));return;}onProgress?.(1);resolve({played:true,duration:buffer.duration,elapsed});};
+      finish=()=>resolve({played:false,cancelled:true});playing.onended=()=>{if(epoch!==own){resolve({played:false,cancelled:true});return;}const elapsed=context.currentTime-started;cancelAnimationFrame(raf);raf=0;playing.disconnect();if(source===playing)source=null;level?.(0);talking?.(false);finish=null;if(context.state!=='running'||elapsed<buffer.duration*.95){reject(Error('Audio playback ended before its PCM clock completed; captions remain unread'));return;}onProgress?.(1);resolve({played:true,duration:buffer.duration,elapsed});};
       function tick(){if(epoch!==own)return;analyser.getFloatTimeDomainData(pcm);let energy=0;for(const v of pcm)energy+=v*v;level?.(role==='ghost'?Math.min(1,Math.sqrt(energy/pcm.length)*5):0);onProgress?.(Math.min(1,(context.currentTime-started)/buffer.duration));raf=requestAnimationFrame(tick);}
-      playing.start();audio.speaking(true);onStart?.();talking?.(role==='ghost');tick();
+      playing.start();onStart?.();talking?.(role==='ghost');tick();
     });
   }
   async function speak(text,options){await unlock();const message=await prepare(text,options);await play(message,options);}

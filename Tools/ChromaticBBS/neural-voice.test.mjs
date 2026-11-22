@@ -63,19 +63,19 @@ test('neural warm-up is silent; completed PCM survives cancellation and uses exa
   globalThis.Worker=class{constructor(){worker=this;}postMessage(m){sent.push(m);}terminate(){}};
   const voice=mountNeuralVoice({status(){},audio:{speaking(){}}});
   voice.warm();assert.deepEqual(sent.map(m=>m.type),['warm']);
-  const first=voice.prepare('A real line.',{voice:'bm_george'}),id=sent.at(-1).id;
+  const first=voice.prepare([{text:'A real line.'}],{voice:'bm_george'}),id=sent.at(-1).id;
   worker.onmessage({data:{type:'audio',id,samples:new Float32Array([.2,-.2]),sampleRate:24000}});
   const pcm=await first;voice.stop();
-  const cached=await voice.prepare('A real line.',{voice:'bm_george'});
+  const cached=await voice.prepare([{text:'A real line.'}],{voice:'bm_george'});
   assert.equal(cached.samples,pcm.samples);assert.notEqual(cached.epoch,pcm.epoch);
   assert.equal(sent.filter(m=>m.type==='generate').length,1);
-  const other=voice.prepare('A real line.',{voice:'af_heart'}),otherId=sent.at(-1).id;
+  const other=voice.prepare([{text:'A real line.'}],{voice:'af_heart'}),otherId=sent.at(-1).id;
   worker.onmessage({data:{type:'error',id:otherId,message:'Network unavailable'}});
   await assert.rejects(other,/Network unavailable/);
-  const pending=voice.prepare('Paused during inference.',{voice:'bm_george'}),oldId=sent.at(-1).id;
+  const pending=voice.prepare([{text:'Paused during inference.'}],{voice:'bm_george'}),oldId=sent.at(-1).id;
   worker.onmessage({data:{type:'started',id:oldId}});voice.stop();await assert.rejects(pending,/cancelled/);
   worker.onmessage({data:{type:'audio',id:oldId,samples:new Float32Array([.1]),sampleRate:24000}});
-  const recovered=await voice.prepare('Paused during inference.',{voice:'bm_george'});
+  const recovered=await voice.prepare([{text:'Paused during inference.'}],{voice:'bm_george'});
   assert.equal(recovered.samples.length,1,'finished in-flight PCM is retained even after its reader cancelled');
   voice.stop();
  }finally{for(const [k,d]of saved){if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k];}}
@@ -88,9 +88,9 @@ test('stalled neural work releases its worker at the deadline and allows an expl
   globalThis.cancelAnimationFrame=()=>{};globalThis.setTimeout=(fn,ms)=>{assert.equal(ms,120000);deadline=fn;return 1;};globalThis.clearTimeout=()=>{};
   globalThis.Worker=class{constructor(){workers++;worker=this;}postMessage(m){this.last=m;}terminate(){terminated++;}};
   const voice=mountNeuralVoice({status(){},audio:{speaking(){}}});
-  const pending=voice.prepare('Never returned.',{voice:'bm_george'});deadline();
+  const pending=voice.prepare([{text:'Never returned.'}],{voice:'bm_george'});deadline();
   await assert.rejects(pending,/too long/);assert.equal(terminated,1);
-  const retry=voice.prepare('Try again.',{voice:'bm_george'});assert.equal(workers,2);
+  const retry=voice.prepare([{text:'Try again.'}],{voice:'bm_george'});assert.equal(workers,2);
   worker.onmessage({data:{type:'audio',id:worker.last.id,samples:new Float32Array([.2]),sampleRate:24000}});
   assert.equal((await retry).samples.length,1);voice.stop();
  }finally{for(const [k,d]of saved){if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k];}}
@@ -101,10 +101,10 @@ test('look-ahead retains FIFO requests, deduplicates live text and reattaches to
  const saved=new Map(['Worker','cancelAnimationFrame'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));let worker;const sent=[];
  try{globalThis.cancelAnimationFrame=()=>{};globalThis.Worker=class{constructor(){worker=this;}postMessage(m){sent.push(m);}terminate(){}};
  const voice=mountNeuralVoice({status(){},audio:{speaking(){}}});
- const first=voice.prepare('Opening.',{voice:'bm_george'}),firstId=sent.at(-1).id;
+ const first=voice.prepare([{text:'Opening.'}],{voice:'bm_george'}),firstId=sent.at(-1).id;
  worker.onmessage({data:{type:'started',id:firstId}});voice.stop();await assert.rejects(first,/cancelled/);
- const resumed=voice.prepare('Opening.',{voice:'bm_george'}),second=voice.prepare('Next.',{voice:'af_heart'}),secondId=sent.at(-1).id;
- const duplicate=voice.prepare('Next.',{voice:'af_heart'});
+ const resumed=voice.prepare([{text:'Opening.'}],{voice:'bm_george'}),second=voice.prepare([{text:'Next.'}],{voice:'af_heart'}),secondId=sent.at(-1).id;
+ const duplicate=voice.prepare([{text:'Next.'}],{voice:'af_heart'});
  assert.equal(sent.filter(x=>x.type==='generate').length,2,'active warm job and identical queued text each infer only once');
  worker.onmessage({data:{type:'audio',id:firstId,samples:new Float32Array([.1]),sampleRate:24000}});assert.equal((await resumed).samples.length,1);
  worker.onmessage({data:{type:'audio',id:secondId,samples:new Float32Array([.2]),sampleRate:24000}});assert.equal((await second).samples,(await duplicate).samples);
@@ -117,14 +117,14 @@ test('neural compute lease covers queued and cancelled active inference until th
  const saved=new Map(['Worker','cancelAnimationFrame'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));let worker;const states=[];
  try{globalThis.cancelAnimationFrame=()=>{};globalThis.Worker=class{constructor(){worker=this;}postMessage(m){this.last=m;}terminate(){}};
  const voice=mountNeuralVoice({status(){},work:x=>states.push(x),audio:{speaking(){}}});
- const a=voice.prepare('A.',{voice:'bm_george'}),aid=worker.last.id;
+ const a=voice.prepare([{text:'A.'}],{voice:'bm_george'}),aid=worker.last.id;
  worker.onmessage({data:{type:'started',id:aid}});
- const b=voice.prepare('B.',{voice:'bm_george'});assert.equal(states.at(-1).pending,2);
+ const b=voice.prepare([{text:'B.'}],{voice:'bm_george'});assert.equal(states.at(-1).pending,2);
  voice.stop();await assert.rejects(a,/cancelled/);await assert.rejects(b,/cancelled/);
  assert.deepEqual(states.at(-1),{busy:true,pending:1,cachedClips:0,device:'wasm'},'the cancelled active GPU dispatch still owns headroom');
  worker.onmessage({data:{type:'audio',id:aid,samples:new Float32Array([.1]),sampleRate:24000}});
  assert.deepEqual(states.at(-1),{busy:false,pending:0,cachedClips:0,device:'wasm'});
- const n=states.length;await voice.prepare('A.',{voice:'bm_george'});assert.equal(states.length,n,'cached PCM never borrows GPU budget');voice.stop();
+ const n=states.length;await voice.prepare([{text:'A.'}],{voice:'bm_george'});assert.equal(states.length,n,'cached PCM never borrows GPU budget');voice.stop();
  }finally{for(const [k,d]of saved){if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k];}}
 });
 
@@ -133,10 +133,10 @@ test('same-text benchmark bypass performs fresh inference instead of timing a PC
  const saved=new Map(['Worker','cancelAnimationFrame'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));let worker;const sent=[];
  try{globalThis.cancelAnimationFrame=()=>{};globalThis.Worker=class{constructor(){worker=this;}postMessage(m){sent.push(m);}terminate(){}};
  const voice=mountNeuralVoice({status(){},audio:{speaking(){}}});
- let promise=voice.prepare('Same words.',{voice:'am_fenrir'}),id=sent.at(-1).id;
+ let promise=voice.prepare([{text:'Same words.'}],{voice:'am_fenrir'}),id=sent.at(-1).id;
  worker.onmessage({data:{type:'audio',id,samples:new Float32Array([.1]),sampleRate:24000}});await promise;
- await voice.prepare('Same words.',{voice:'am_fenrir'});assert.equal(sent.filter(m=>m.type==='generate').length,1);
- promise=voice.prepare('Same words.',{voice:'am_fenrir',reuse:false});id=sent.at(-1).id;
+ await voice.prepare([{text:'Same words.'}],{voice:'am_fenrir'});assert.equal(sent.filter(m=>m.type==='generate').length,1);
+ promise=voice.prepare([{text:'Same words.'}],{voice:'am_fenrir',reuse:false});id=sent.at(-1).id;
  assert.equal(sent.filter(m=>m.type==='generate').length,2);
  worker.onmessage({data:{type:'audio',id,samples:new Float32Array([.2]),sampleRate:24000}});assert.equal((await promise).samples[0],Math.fround(.2));voice.stop();
  }finally{for(const [k,d]of saved){if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k];}}
@@ -163,10 +163,10 @@ test('fidelity policy invalidates old GPU timings without touching cast or game 
 test('hidden-tab release frees the model worker while retaining exact completed PCM',async()=>{
  const saved=new Map(['Worker','cancelAnimationFrame'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));let worker,terminated=0,created=0;
  try{globalThis.cancelAnimationFrame=()=>{};globalThis.Worker=class{constructor(){worker=this;created++;}postMessage(m){this.last=m;}terminate(){terminated++;}};
- const v=mountNeuralVoice({status(){},audio:{speaking(){}}});const p=v.prepare('Keep.',{voice:'am_onyx'});
+ const v=mountNeuralVoice({status(){},audio:{speaking(){}}});const p=v.prepare([{text:'Keep.'}],{voice:'am_onyx'});
  worker.onmessage({data:{type:'audio',id:worker.last.id,samples:new Float32Array([.2]),sampleRate:24000}});const original=await p;
- v.release();assert.equal(terminated,1);assert.equal((await v.prepare('Keep.',{voice:'am_onyx'})).samples,original.samples);assert.equal(created,1);
- const next=v.prepare('New.',{voice:'am_onyx'});assert.equal(created,2);v.release();await assert.rejects(next,/cancelled/);
+ v.release();assert.equal(terminated,1);assert.equal((await v.prepare([{text:'Keep.'}],{voice:'am_onyx'})).samples,original.samples);assert.equal(created,1);
+ const next=v.prepare([{text:'New.'}],{voice:'am_onyx'});assert.equal(created,2);v.release();await assert.rejects(next,/cancelled/);
  }finally{for(const[k,d]of saved){if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k];}}
 });
 
@@ -175,10 +175,10 @@ test('prepared and cached PCM retain their requested actor and cannot play as a 
  try{
   globalThis.cancelAnimationFrame=()=>{};globalThis.Worker=class{constructor(){created++;worker=this;}postMessage(m){this.last=m;}terminate(){}};
   const voice=mountNeuralVoice({status(){},audio:{speaking(){}}});
-  await assert.rejects(voice.prepare('Explicit actor required.',{voice:'unknown'}),/explicit supported neural voice/);assert.equal(created,0);
-  const pending=voice.prepare('Keep the actor.',{voice:'am_michael',speed:.94}),id=worker.last.id;
+  await assert.rejects(voice.prepare([{text:'Explicit actor required.'}],{voice:'unknown'}),/explicit supported neural voice/);assert.equal(created,0);
+  const pending=voice.prepare([{text:'Keep the actor.'}],{voice:'am_michael',speed:.94}),id=worker.last.id;
   worker.onmessage({data:{type:'audio',id,samples:new Float32Array([.2]),sampleRate:24000}});
-  const original=await pending,cached=await voice.prepare('Keep the actor.',{voice:'am_michael',speed:.94});assert.equal(original.voice,'am_michael');assert.equal(cached.voice,'am_michael');assert.equal(cached.speed,.94);assert.equal(cached.samples,original.samples);
+  const original=await pending,cached=await voice.prepare([{text:'Keep the actor.'}],{voice:'am_michael',speed:.94});assert.equal(original.voice,'am_michael');assert.equal(cached.voice,'am_michael');assert.equal(cached.speed,.94);assert.equal(cached.samples,original.samples);
   await assert.rejects(voice.play(cached,{role:'companion',voice:'af_heart'}),/does not match the selected voice/);voice.stop();
  }finally{for(const[k,d]of saved){if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k];}}
 });
@@ -188,9 +188,9 @@ test('all seven reply passages survive stop and replay with zero additional infe
  try{
   globalThis.cancelAnimationFrame=()=>{};globalThis.Worker=class{constructor(){worker=this;}postMessage(m){sent.push(m);this.last=m;}terminate(){}};
   const voice=mountNeuralVoice({status(){},audio:{speaking(){}}}),passages=Array.from({length:7},(_,i)=>({text:'Authored passage '+i+'.',voice:i===6?'af_heart':'am_michael',speed:i===6?.98:.94})),original=[];
-  for(const passage of passages){const pending=voice.prepare(passage.text,passage),id=worker.last.id;worker.onmessage({data:{type:'audio',id,samples:new Float32Array(24000*4).fill(.1),sampleRate:24000}});original.push(await pending);}
+  for(const passage of passages){const pending=voice.prepare([{text:passage.text}],passage),id=worker.last.id;worker.onmessage({data:{type:'audio',id,samples:new Float32Array(24000*4).fill(.1),sampleRate:24000}});original.push(await pending);}
   assert.equal(sent.filter(m=>m.type==='generate').length,7);voice.stop();
-  for(let i=0;i<passages.length;i++){const replay=await voice.prepare(passages[i].text,passages[i]);assert.equal(replay.samples,original[i].samples);assert.equal(replay.voice,passages[i].voice);assert.notEqual(replay.epoch,original[i].epoch);}
+  for(let i=0;i<passages.length;i++){const replay=await voice.prepare([{text:passages[i].text}],passages[i]);assert.equal(replay.samples,original[i].samples);assert.equal(replay.voice,passages[i].voice);assert.notEqual(replay.epoch,original[i].epoch);}
   assert.equal(sent.filter(m=>m.type==='generate').length,7,'replaying the seventh unit cannot cyclically evict the first');voice.stop();
  }finally{for(const[k,d]of saved){if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k];}}
 });
@@ -200,19 +200,19 @@ test('the predictive reply PCM cache still evicts beyond its192-passage bound',a
  try{
   globalThis.cancelAnimationFrame=()=>{};globalThis.Worker=class{constructor(){worker=this;}postMessage(m){sent.push(m);this.last=m;}terminate(){}};
   const voice=mountNeuralVoice({status(){},audio:{speaking(){}}});
-  for(let i=0;i<193;i++){const pending=voice.prepare('Bounded passage '+i,{voice:'am_michael'}),id=worker.last.id;worker.onmessage({data:{type:'audio',id,samples:new Float32Array([.1]),sampleRate:24000}});await pending;}
-  await voice.prepare('Bounded passage 32',{voice:'am_michael'});assert.equal(sent.filter(m=>m.type==='generate').length,193);
-  const first=voice.prepare('Bounded passage 0',{voice:'am_michael'});assert.equal(sent.filter(m=>m.type==='generate').length,194);worker.onmessage({data:{type:'audio',id:worker.last.id,samples:new Float32Array([.1]),sampleRate:24000}});await first;voice.stop();
+  for(let i=0;i<193;i++){const pending=voice.prepare([{text:'Bounded passage '+i}],{voice:'am_michael'}),id=worker.last.id;worker.onmessage({data:{type:'audio',id,samples:new Float32Array([.1]),sampleRate:24000}});await pending;}
+  await voice.prepare([{text:'Bounded passage 32'}],{voice:'am_michael'});assert.equal(sent.filter(m=>m.type==='generate').length,193);
+  const first=voice.prepare([{text:'Bounded passage 0'}],{voice:'am_michael'});assert.equal(sent.filter(m=>m.type==='generate').length,194);worker.onmessage({data:{type:'audio',id:worker.last.id,samples:new Float32Array([.1]),sampleRate:24000}});await first;voice.stop();
  }finally{for(const[k,d]of saved){if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k];}}
 });
 
 test('beginning playback preserves in-flight warm synthesis; full navigation stop still cancels it',async()=>{
  const names=['Worker','cancelAnimationFrame'],saved=new Map(names.map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));let worker;const sent=[];
  try{globalThis.cancelAnimationFrame=()=>{};globalThis.Worker=class{constructor(){worker=this;}postMessage(m){sent.push(m);}terminate(){}};
-  const v=mountNeuralVoice({status(){},audio:{speaking(){}}}),warm=v.prepare('Read the title and the whole reply.',{voice:'am_michael',speed:.94}),id=sent.at(-1).id;
-  worker.onmessage({data:{type:'started',id}});v.stop({keepPrepared:true});const reader=v.prepare('Read the title and the whole reply.',{voice:'am_michael',speed:.94});assert.equal(sent.filter(m=>m.type==='generate').length,1);assert.equal(sent.filter(m=>m.type==='cancel').length,0);
+  const v=mountNeuralVoice({status(){},audio:{speaking(){}}}),warm=v.prepare([{text:'Read the title and the whole reply.'}],{voice:'am_michael',speed:.94}),id=sent.at(-1).id;
+  worker.onmessage({data:{type:'started',id}});v.stop({keepPrepared:true});const reader=v.prepare([{text:'Read the title and the whole reply.'}],{voice:'am_michael',speed:.94});assert.equal(sent.filter(m=>m.type==='generate').length,1);assert.equal(sent.filter(m=>m.type==='cancel').length,0);
   worker.onmessage({data:{type:'audio',id,samples:new Float32Array([.1,.2]),sampleRate:24000}});assert.equal((await warm).epoch,(await reader).epoch);
-  const pending=v.prepare('A different topic.',{voice:'am_michael'});v.stop();await assert.rejects(pending,/cancelled/);assert.equal(sent.filter(m=>m.type==='cancel').length,1);
+  const pending=v.prepare([{text:'A different topic.'}],{voice:'am_michael'});v.stop();await assert.rejects(pending,/cancelled/);assert.equal(sent.filter(m=>m.type==='cancel').length,1);
  }finally{for(const[k,d]of saved){if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k];}}
 });
 

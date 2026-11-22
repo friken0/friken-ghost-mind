@@ -2,15 +2,6 @@ import {musicTracks} from './music-data.mjs';
 import {renderModem,modemDuration} from './modem.mjs';
 /* One standalone audio owner: measured mixer -> cymatics. No microphone access.
  * All buses share one context. Browser autoplay refusal remains a visible state. */
-export function normalizeVoice(samples,target=.14){
-  if(!(samples instanceof Float32Array)||!samples.length)throw Error('Invalid PCM');
-  let sum=0,count=0,peak=0;
-  for(const x of samples){if(!Number.isFinite(x))throw Error('Nonfinite PCM');peak=Math.max(peak,Math.abs(x));if(Math.abs(x)>.005){sum+=x*x;count++;}}
-  const rms=Math.sqrt(sum/Math.max(count,1)),gain=rms>.001?Math.min(8,target/rms):1;
-  const output=Float32Array.from(samples,x=>.94*Math.tanh(x*gain/.94));
-  let after=0,n=0;for(const x of output)if(Math.abs(x)>.005){after+=x*x;n++;}
-  return {samples:output,inputRms:rms,outputRms:Math.sqrt(after/Math.max(n,1)),gain,peak};
-}
 export function spectrumBands(frequency,wave,sampleRate,fftSize,previous=0){
   const hz=sampleRate/fftSize;
   const energy=(lo,hi)=>{let s=0,n=0;for(let i=Math.max(1,Math.floor(lo/hz));i<Math.min(frequency.length,Math.ceil(hi/hz));i++){s+=frequency[i]/255;n++;}return Math.min(1,s/Math.max(1,n));};
@@ -95,7 +86,10 @@ function renderWeatherCue(kind,sampleRate){
   if(rain)samples[i]=(.045*(noise-mid)+.07*mid)*(.84+.16*Math.sin(t*Math.PI*2/duration));
   else if(thunder)samples[i]=(low*.72+mid*(near?.42:.12)*Math.exp(-8*t))*
    Math.min(1,t/.016)*Math.pow(1-t/duration,near?2.9:1.4);
-  else samples[i]=(low*.30+mid*(wet?.40:.16)+Math.sin(t*(wet?380:1160))*.028)*Math.min(1,t/.006)*Math.exp(-24*t);
+  else if(wet)samples[i]=(low*.30+mid*.40+Math.sin(t*380)*.028)*Math.min(1,t/.006)*Math.exp(-24*t);
+  // A boot on deck plating: a soft heel thud (low noise and a 90 Hz body), then a short muffled clank of the plate.
+  else samples[i]=(low*.42*Math.exp(-34*t)+Math.sin(2*Math.PI*92*t)*.05*Math.exp(-30*t)+
+   (Math.sin(2*Math.PI*431*t)+.6*Math.sin(2*Math.PI*697*t)+.25*Math.sin(2*Math.PI*1213*t))*.011*Math.exp(-48*Math.max(0,t-.012))*(t>.012?1:0))*Math.min(1,t/.003);
  }
  return samples;
 }

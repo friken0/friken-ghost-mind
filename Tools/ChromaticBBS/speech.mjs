@@ -1,5 +1,7 @@
 import {compileFacialPerformance,facialCue} from './facial-rig.mjs';
 import { mountNeuralVoice, neuralCast, neuralRelease, automaticNeuralProfiles, neuralPlaybackPolicy, repairNeuralPreferences, applyNeuralDefaultCast } from './neural-voice.mjs';
+import {compileCues,profileFor} from './voice-cues.mjs';
+import {phraseSpeed,realizePhrase} from './voice-master.mjs';
 /* The selected engine owns both fixed session actors through preparation and
  * replay. No timeout recasts a neural actor as a device voice. Browser voices
  * do not expose gender/timbre: known names are hints, listeners choose. */
@@ -70,13 +72,37 @@ export function speechUnits(text,{coalesce=false,maxLength=null}={}){
   }
   return passages.map(unit=>({...unit,pause:unit.pause===160?120:40}));
 }
-// Give the first sentence its own small head start. The remaining speech
-// keeps bounded passages and the model's punctuation, not per-period delays.
-export function neuralPassages(text){
-  const first=speechUnits(text,{coalesce:true,maxLength:120})[0];if(!first)return [];
-  const sentence=speechUnits(first.text,{maxLength:120})[0],end=first.start+sentence.end;
-  return [{text:text.slice(first.start,end).trim(),start:first.start,end,pause:40},...speechUnits(text.slice(end),{coalesce:true,maxLength:120}).map(unit=>({...unit,start:unit.start+end,end:unit.end+end}))];
+// Kokoro speech is acted: a segment's text is a cue script (voice-cues.mjs;
+// plain prose is valid markup, a paragraph break is a 300 ms pause). Each
+// compiled phrase is one unit: its own Kokoro call (parts, phraseSpeed), its
+// realized PCM (realizePhrase), the pause after it, and the caption span its
+// words occupy, so read-along and camera paragraphs follow the original text.
+// The first unit is the first phrase, so the first audio waits on one phrase.
+export function cueUnits(text,profile){
+  const {segments}=compileCues(text.replace(/\s*\n\s*\n\s*/g,' <300> '),profile),units=[];let cursor=0;
+  // Head start: the first worded phrase's first sentence is its own Kokoro
+  // call (after an opening interjection, the phrase after it), so first audio
+  // and the next phrase each wait on one sentence, not a 200-character phrase.
+  const li=segments.findIndex(s=>s.type==='speech'&&s.parts.some(p=>p.text!==undefined)),lead=segments[li];
+  const at=li>=0&&li<=2?lead.parts.findIndex(p=>p.text!==undefined&&/[.!?…]["”’)]?\s+\S/.test(p.text)):-1;
+  if(at>=0){
+    const part=lead.parts[at].text,cut=/[.!?…]["”’)]?(?=\s+\S)/.exec(part),end=cut.index+cut[0].length;
+    const said=parts=>parts.map(p=>p.text??p.word).join('').replace(/\s+/g,' ').trim();
+    const head=[...lead.parts.slice(0,at),{text:part.slice(0,end)}],tail=[{text:part.slice(end).trimStart()},...lead.parts.slice(at+1)];
+    segments.splice(li,1,{...lead,parts:head,said:said(head)},{type:'pause',ms:40},{...lead,parts:tail,said:said(tail)});
+  }
+  for(const seg of segments){
+    if(seg.type==='pause'){units.at(-1).pause=seg.ms;continue;}
+    const words=seg.said.match(/[\p{L}\p{N}’']+/gu)||[];let start=cursor,end=cursor;
+    const first=words.length?text.indexOf(words[0],cursor):-1;
+    if(first>=0){start=first;end=first;for(const word of words){const at=text.indexOf(word,end);if(at<0)break;end=at+word.length;}while(/[.,;:!?…"”’)\]*~-]/.test(text[end]||''))end++;}
+    cursor=end;
+    units.push({text:seg.said,start,end,pause:40,seg,parts:seg.parts.map(p=>p.text===undefined?p:{text:speechText(p.text)})});
+  }
+  return units;
 }
+// A unit's recorded-take identity: everything that changes its realized PCM.
+export const cueClipText=unit=>JSON.stringify([unit.parts,unit.seg.pitch,unit.seg.gain,unit.seg.whisper]);
 export function authoredSpeechFrame(node){
   const title=node.title.trim();
   return {ghost:title+(/[.!?…]$/.test(title)?'':'.')+'\n\n'+node.paragraphs.join('\n\n')+(node.note?'\n\n'+node.note:''),
@@ -86,9 +112,9 @@ export const voiceClipKey=(text,voice,speed)=>JSON.stringify([text,voice,speed])
 export function authoredVoiceClips(frames){
   const plan=speechCastSnapshot();
   return [...new Map(frames.flatMap(frame=>speechSegments(frame).flatMap(segment=>
-    neuralPassages(segment.text).map(unit=>{
-      const {neural:voice,rate:speed}=plan[segment.role],text=speechText(unit.text);
-      return [voiceClipKey(text,voice,speed),{text,voice,speed}];
+    cueUnits(segment.text,plan[segment.role].profile).map(unit=>{
+      const {neural:voice}=plan[segment.role],speed=phraseSpeed(unit.seg),text=cueClipText(unit);
+      return [voiceClipKey(text,voice,speed),{text,voice,speed,parts:unit.parts,seg:unit.seg}];
     })))).values()];
 }
 // Source paragraph identity survives sentence and inference-buffer splits.
@@ -110,7 +136,8 @@ export function speechCastSnapshot(preferred={},casting={}){
  const plan={engine:preferred.engine==='device'?'device':'neural'};
  for(const role of ['ghost','companion']){
   const selected=preferred[role+'Neural'],neural=neuralCast[role].some(([id])=>id===selected)?selected:neuralCast[role][0][0];
-  plan[role]=Object.freeze({voice:casting[role]||null,neural,rate:role==='ghost'?.94:.98,pitch:1});
+  const profile=Object.freeze(profileFor({who:role==='companion'?'else':'ghost',voice:neural}));
+  plan[role]=Object.freeze({voice:casting[role]||null,neural,rate:profile.rate,pitch:1,profile});
  }
  return Object.freeze(plan);
 }
@@ -218,7 +245,7 @@ export function mountSpeech(root,{note,pulse,talking,pcm,articulate,speaker,comp
     warmBusy=true;const job=warmQueue.shift();
     try{
       if(packaged)await prepareRecorded(job);
-      else{await neural.prepare(job.text,{voice:job.voice,speed:job.speed});warmDone++;onState?.({phase:'caching',text:'CACHING LIKELY REPLIES '+warmDone+'/'+warmTotal+' / YOUR MOVE'});}
+      else{await neural.prepare(job.parts,{voice:job.voice,speed:job.speed});warmDone++;onState?.({phase:'caching',text:'CACHING LIKELY REPLIES '+warmDone+'/'+warmTotal+' / YOUR MOVE'});}
     }
     catch(error){if(!packaged){if(error.message==='cancelled')warmQueue.unshift(job);else{report('Voice cache paused: '+error.message);warmQueue=[];}}}
     finally{warmBusy=false;if(warmQueue.length&&(packaged||!active||backgroundSafe)&&!document.hidden&&enabled)queueMicrotask(pumpWarm);}
@@ -237,7 +264,7 @@ export function mountSpeech(root,{note,pulse,talking,pcm,articulate,speaker,comp
       queueMicrotask(pumpWarm);
       return;
     }
-    const plan=speechCastSnapshot(preferred,casting),seen=new Set(),queue=[],lanes=frames.map(frame=>speechSegments(frame,casting).filter(s=>s.role!=='alien').flatMap(segment=>neuralPassages(segment.text).map(unit=>({text:speechText(unit.text),voice:plan[segment.role].neural,speed:plan[segment.role].rate}))));
+    const plan=speechCastSnapshot(preferred,casting),seen=new Set(),queue=[],lanes=frames.map(frame=>speechSegments(frame,casting).filter(s=>s.role!=='alien').flatMap(segment=>cueUnits(segment.text,plan[segment.role].profile).map(unit=>({text:cueClipText(unit),parts:unit.parts,voice:plan[segment.role].neural,speed:phraseSpeed(unit.seg)}))));
     // Complete the current destination first, then give each probable next
     // destination three opening passages before filling deeper paragraphs.
     // Foreground Read owns its own three-job look-ahead.
@@ -246,7 +273,7 @@ export function mountSpeech(root,{note,pulse,talking,pcm,articulate,speaker,comp
   }
   function tasksFor(frame,plan){
     return speechSegments(frame,{ghost:plan.ghost.voice,companion:plan.companion.voice}).flatMap(segment=>
-      segment.role==='alien'?[{segment,isAlien:true}]:(plan.engine==='neural'?neuralPassages(segment.text):speechUnits(segment.text)).map(unit=>({segment,unit})));
+      segment.role==='alien'?[{segment,isAlien:true}]:(plan.engine==='neural'?cueUnits(segment.text,plan[segment.role].profile):speechUnits(segment.text)).map(unit=>({segment,unit})));
   }
   const packaged=Object.keys(recordings).length>0,recorded=new Map();
   async function prepareRecorded({text,voice,speed}){
@@ -269,9 +296,13 @@ export function mountSpeech(root,{note,pulse,talking,pcm,articulate,speaker,comp
     }
     return recorded.get(key);
   }
-  function prepareTask(task,plan){
-    const text=speechText(task.unit.text),{neural:voice,rate:speed}=plan[task.segment.role];
-    return packaged?prepareRecorded({text,voice,speed}):neural.prepare(text,{voice,speed});
+  // Recorded takes are finished phrases; live Kokoro PCM is realized here
+  // (pitch, whisper, trim, first-word guard, level) exactly as authored clips are.
+  async function prepareTask(task,plan){
+    const {unit}=task,voice=plan[task.segment.role].neural,speed=phraseSpeed(unit.seg);
+    if(packaged)return prepareRecorded({text:cueClipText(unit),voice,speed});
+    const raw=await neural.prepare(unit.parts,{voice,speed});
+    return {...raw,samples:realizePhrase(raw.samples,unit.seg).pcm};
   }
   const canPrepare=frame=>!packaged||authoredVoiceClips([frame]).every(({text,voice,speed})=>Object.hasOwn(recordings,voiceClipKey(text,voice,speed)));
   async function prepareFrame(frame,{signal,progress}={}){
@@ -330,7 +361,7 @@ export function mountSpeech(root,{note,pulse,talking,pcm,articulate,speaker,comp
               const facePlan=compileFacialPerformance({text:spoken,phonemes:message.phonemes||''});
               root.setAttribute?.('data-face-timing',facePlan.source+' / '+facePlan.timing);
               const receipt=await neural.play(message,{role:segment.role,voice:plan[segment.role].neural,
-                onStart(){if(token===generation){isPlaying=true;setSpeaker(segment.role);companionTalking?.(segment.role==='companion',{measured:true});const now=performance.now();if(lastPlaybackEnd)maxGap=Math.max(maxGap,now-lastPlaybackEnd);playCount++;root.setAttribute?.('data-voice-play-count',String(playCount));root.setAttribute?.('data-voice-max-gap-ms',maxGap.toFixed(1));if(playCount===1)root.setAttribute?.('data-voice-first-ms',(now-requestedAt).toFixed(1));readAlong.begin(segment,unit.start);report((segment.role==='companion'?'ELSE':segment.role.toUpperCase())+(message.recorded?' / recorded cast / speaking':' / Kokoro neural / speaking locally'));}},
+                onStart(){if(token===generation){isPlaying=true;audio?.speaking(true);setSpeaker(segment.role);companionTalking?.(segment.role==='companion',{measured:true});const now=performance.now();if(lastPlaybackEnd)maxGap=Math.max(maxGap,now-lastPlaybackEnd);playCount++;root.setAttribute?.('data-voice-play-count',String(playCount));root.setAttribute?.('data-voice-max-gap-ms',maxGap.toFixed(1));if(playCount===1)root.setAttribute?.('data-voice-first-ms',(now-requestedAt).toFixed(1));readAlong.begin(segment,unit.start);report((segment.role==='companion'?'ELSE':segment.role.toUpperCase())+(message.recorded?' / recorded cast / speaking':' / Kokoro neural / speaking locally'));}},
                 onProgress(fraction){if(token===generation){if(segment.role==='ghost')articulate?.(poseCue(facePlan,fraction));readAlong.progress(segment,unit.start+Math.floor(unit.text.length*fraction));}}});
               if(token!==generation)return;if(!receipt?.played)throw Error('Neural playback did not complete; captions remain unread');lastPlaybackEnd=performance.now();isPlaying=false;companionTalking?.(false,{measured:true});setSpeaker(null);
             }else{
@@ -351,7 +382,8 @@ export function mountSpeech(root,{note,pulse,talking,pcm,articulate,speaker,comp
             if(token!==generation)return;
             readAlong.progress(segment,unit.end);cursor=index+1;talking?.(false);articulate?.(null);await pause(unit.pause,token);
         }
-        if(token===generation){active=false;currentFrame=null;readAlong.finish();setSpeaker(null);report('Voice finished · your move.');ended?.({state:'complete'});queueMicrotask(pumpWarm);}
+        // The reply held the music duck from its first phrase; it lets go only here (or on error/stop).
+        if(token===generation){active=false;currentFrame=null;audio?.speaking(false);readAlong.finish();setSpeaker(null);report('Voice finished · your move.');ended?.({state:'complete'});queueMicrotask(pumpWarm);}
       }catch(error){if(token===generation){active=false;currentFrame=null;neural.stop();readAlong.finish();talking?.(false);companionTalking?.(false);audio?.speaking(false);setSpeaker(null);report('Voice unavailable: '+error.message+'. Read retries your selected voice; captions remain.');ended?.({state:'error',message:error.message});}}
     }
     void run();
@@ -368,8 +400,8 @@ export function mountSpeech(root,{note,pulse,talking,pcm,articulate,speaker,comp
       if(!frame)neural.warm();if(preferred.performance==='auto'&&!validAuto())await ensureAuto();
       if(!enabled||document.hidden||warmGeneration!==generation)return;
       const plan=speechCastSnapshot(preferred,casting);
-      const tasks=frame?speechSegments(frame,casting).filter(segment=>segment.role!=='alien').flatMap(segment=>neuralPassages(segment.text).map(unit=>({segment,unit}))):[];
-      for(const {segment,unit}of tasks.slice(0,3))void neural.prepare(speechText(unit.text),{voice:plan[segment.role].neural,speed:plan[segment.role].rate}).catch(error=>{if(error.message!=='cancelled')report('Voice unavailable: '+error.message+' · Read scene to retry.');});
+      const tasks=frame?speechSegments(frame,casting).filter(segment=>segment.role!=='alien').flatMap(segment=>cueUnits(segment.text,plan[segment.role].profile).map(unit=>({segment,unit}))):[];
+      for(const {segment,unit}of tasks.slice(0,3))void neural.prepare(unit.parts,{voice:plan[segment.role].neural,speed:phraseSpeed(unit.seg)}).catch(error=>{if(error.message!=='cancelled')report('Voice unavailable: '+error.message+' · Read scene to retry.');});
     }catch(error){if(error.message!=='cancelled')report('Voice unavailable: '+error.message+' · Read scene to retry.');}})();},
     unlock:()=>neural.unlock(),toggle(){if(preferred.engine==='device'&&!supported){note('This host has no browser voice · captions remain.');return false;}enabled=!enabled;if(!enabled)stop(false);return enabled;},get enabled(){return enabled;}};
 }

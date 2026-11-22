@@ -15,7 +15,26 @@ export function mandelEscape(x,y,limit){
  return -1;
 }
 
-// Every fractal family's escape loop (ids follow ansi-fractal's fractalFamilies).
+// The fractal families (ids are escapeFamily's), each family's portrait
+// framing [centre x, centre y, span scale] and the plate span: the one
+// definition the surface flight, the descent and the planet ground share.
+export const fractalFamilies=[
+ 'mandelbrot','julia','burning ship','tricorn','multibrot-3','celtic',
+ 'perpendicular ship','phoenix','buffalo','perpendicular celtic','multibrot-4','cubic armada',
+];
+export const fieldPortraits={
+ 'burning ship':[-1.755,-.035,.17], 'tricorn':[-.58,.05,1],
+ 'multibrot-3':[0,0,1], 'celtic':[-.33,.45,.78],
+ 'perpendicular ship':[-1.50,-.02,.27], 'phoenix':[.25,0,.72],
+ 'buffalo':[-.35,.1,.88], 'perpendicular celtic':[-.48,.28,.78],
+ 'multibrot-4':[0,0,1], 'cubic armada':[-.45,.25,.85],
+};
+export const fieldOrigin=kind=>fieldPortraits[kind]?[fieldPortraits[kind][0],fieldPortraits[kind][1]]:[kind==='julia'?0:-.65,0];
+export function fieldSpan(kind,aspect){
+ return Math.max(kind==='julia'?3.4:3.6,aspect*(kind==='julia'?2.4:2.8))*(fieldPortraits[kind]?.[2]??1);
+}
+
+// Every fractal family's escape loop (ids follow fractalFamilies above).
 // Pure, no DOM: shared by the renderers and the escape-grid workers.
 export function escapeFamily(x,y,family,limit){
  if(family===0)return mandelEscape(x,y,limit);

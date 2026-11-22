@@ -428,7 +428,9 @@ export function boardTerminalPage({columns:C,rows:R},focus){
     width=Math.min(width,C-c);
     if(r<1||r>R||c<1||width<1)return r;
     const keycap = {Enter:'↵',Escape:'ESC',Backspace:'←',' ':'SPACE',ArrowLeft:'←',ArrowRight:'→',ArrowUp:'↑',ArrowDown:'↓',PageUp:'↑',PageDown:'↓'}[key] || key;
-    const lines = wrapTerminalText('['+keycap.toUpperCase()+'] '+title,width).slice(0,R-r+1);
+    // A label too long for its width wraps at a word under itself (hanging past the keycap), never under the [K].
+    const cap='['+keycap.toUpperCase()+'] ',hang=[...cap].length<width-8?[...cap].length:0;
+    const lines = (hang?wrapTerminalText(title,width-hang).map((line,i)=>(i?' '.repeat(hang):cap)+line):wrapTerminalText(cap+title,width)).slice(0,R-r+1);
     const bg = focus === id ? 4 : 0;
     lines.forEach((line,i) => put(r+i,c,line.padEnd(width),disabled?8:primary?11:fg,bg,width));
     hotspots.push({id,row:r,column:c,width,height:lines.length,key,ariaLabel:label,disabled});
@@ -441,5 +443,30 @@ export function boardTerminalPage({columns:C,rows:R},focus){
     }
     return r+lines.length;
   }
-  return {cells,hotspots,fields,tracks,inkStyles,ink,put,prose,box,rule,action};
+  // A set of choices laid out the One UI way (ansi-panel.mjs options): every choice whole on one row,
+  // [K] keycap then label, a two-cell gutter between columns, as many columns as the widest choice
+  // allows (one per row when only one fits). items: [id, key, title, opts?]. Returns the next row.
+  function menu(r,c,width,items,{columns=Infinity}={}) {
+    const caps={Enter:'↵',Escape:'ESC',Backspace:'←',' ':'SPACE',ArrowLeft:'←',ArrowRight:'→',ArrowUp:'↑',ArrowDown:'↓',PageUp:'↑',PageDown:'↓'};
+    const len=([,key,title])=>[...('['+(caps[key]||key)+'] '+title)].length, need=Math.max(1,...items.map(len));
+    const cols=Math.max(1,Math.min(columns,items.length,Math.floor((width+2)/(need+2)))), cw=cols===1?width:need;
+    let row=r;
+    for(let i=0;i<items.length;i+=cols){
+      let next=row+1;
+      items.slice(i,i+cols).forEach(([id,key,title,opts],j)=>{next=Math.max(next,action(id,row,c+j*(cw+2),cw,key,title,opts));});
+      row=next;
+    }
+    return row;
+  }
+  // A one-line input the One UI way: a row like a panel option (lit and marked ▶ while it has focus), its label, then
+  // a dim slot of underscores the typed text sits on (the caller types into the host's field over the slot: its caret
+  // is the cursor). Returns the next row.
+  function input(id,r,c,width,label,{maxLength=24,secret=false,value=''}={}) {
+    const on=focus===id,lead=(on?'▶ ':'  ')+label+' ',lw=[...lead].length,fw=Math.max(4,Math.min(maxLength+1,width-lw));
+    put(r,c,lead,on?15:14,on?4:0,lw);
+    put(r,c+lw,'_'.repeat(fw),on?11:8,0,fw);
+    fields.push({id,row:r,column:c+lw,width:fw,height:1,ariaLabel:label,maxLength,secret,value,inline:true});
+    return r+1;
+  }
+  return {cells,hotspots,fields,tracks,inkStyles,ink,put,prose,box,rule,action,menu,input};
 }

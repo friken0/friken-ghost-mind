@@ -1,4 +1,4 @@
-import {mandelEscape,escapeFamily} from './ansi-mandel-field.mjs';
+import {mandelEscape,escapeFamily,fractalFamilies,fieldPortraits as portraits,fieldSpan} from './ansi-mandel-field.mjs';
 import {createRetainedRelief,reliefProjectPoint,reliefSourcePoint} from './ansi-parallax.mjs';
 import {createAnsiDepthQueue} from './ansi-depth.mjs';
 import {ansiFontFamily,ensureAnsiFont} from './ansi-ui.mjs';
@@ -11,10 +11,6 @@ const ramps = [
  [0,1,9,3,11,15,14,6], [0,1,5,13,12,14,15,11], [0,1,3,11,15,7,9,5],
  [0,4,6,12,14,15,13,5], [0,2,3,10,11,15,14,6],
 ].map(ramp=>ramp.map(color=>vgaToAnsi[color]));
-export const fractalFamilies = [
- 'mandelbrot','julia','burning ship','tricorn','multibrot-3','celtic',
- 'perpendicular ship','phoenix','buffalo','perpendicular celtic','multibrot-4','cubic armada',
-];
 const reflectUnit=value=>1-Math.abs(((value%2)+2)%2-1);
 
 export function wrapAnsiText(text,width,measure){
@@ -57,14 +53,8 @@ export function ansiLetterboxInk(sample,u,v,time,pass,zoom,pose,axis){
  const blendChannel=shift=>Math.round((a>>shift&255)*(1-fraction)+(b>>shift&255)*fraction);
  return packAnsiRgb(blendChannel(16)<<16|blendChannel(8)<<8|blendChannel(0));
 }
-// The non-Julia iteration laws match FriktalMenuFractal.Step in the live Unity menu.
-const portraits = {
- 'burning ship':[-1.755,-.035,.17], 'tricorn':[-.58,.05,1],
- 'multibrot-3':[0,0,1], 'celtic':[-.33,.45,.78],
- 'perpendicular ship':[-1.50,-.02,.27], 'phoenix':[.25,0,.72],
- 'buffalo':[-.35,.1,.88], 'perpendicular celtic':[-.48,.28,.78],
- 'multibrot-4':[0,0,1], 'cubic armada':[-.45,.25,.85],
-};
+// The non-Julia iteration laws match FriktalMenuFractal.Step in the live Unity menu;
+// the portraits (framings) live with the loops in ansi-mandel-field.mjs.
 const familyId=Object.fromEntries(fractalFamilies.map((name,i)=>[name,i]));
 const rampFor=item=>ramps[item.palette ?? (item.kind==='julia'?1:0)];
 const echoInks={
@@ -147,9 +137,6 @@ export function menuFractal(seed) {
 export function escapeField(x,y,kind='mandelbrot',limit=100){
  return escapeFamily(x,y,familyId[kind],limit);
 }
-function fieldSpan(kind,aspect) {
- return Math.max(kind==='julia'?3.4:3.6,aspect*(kind==='julia'?2.4:2.8))*(portraits[kind]?.[2]??1);
-}
 
 export function fractalCamera(view,aspect,{level=view.level,anchorX=.5,anchorY=.5,panX=0,panY=0}={}) {
  const nextLevel=Math.max(0,Math.min(maxFractalZoom,level));
@@ -176,12 +163,15 @@ function fractalSampler({kind='mandelbrot',zoom=0,centerX=.5,centerY=.5,aspect=1
 }
 export function fractalSample(u,v,options){return fractalSampler(options)(u,v);}
 export function fractalSurveyContacts(view, origin, range) {
- const sample=fractalSampler(view), contacts=new Map();
+ // Contacts sit where the ground changes class: the set's edge (the seam) and,
+ // on a planet's ground (view.coast, planet-ground.mjs), its coastline too.
+ const field=fractalSampler(view), coast=view.coast, contacts=new Map();
+ const sample=coast?(u,v)=>{const n=field(u,v);return n<0?0:n>=coast?1:2;}:(u,v)=>field(u,v)<0?0:1;
  const span=fieldSpan(view.kind,view.aspect)/2**view.zoom;
  const cell=2**Math.floor(Math.log2(span/22));
  const columns=42,rows=24;
  const solid=Array.from({length:columns*rows},(_,i)=>sample((i%columns+.5)/columns,
-  (Math.floor(i/columns)+.5)/rows)<0);
+  (Math.floor(i/columns)+.5)/rows));
  for(let row=0;row<rows;row++)for(let col=0;col<columns;col++){
   const i=row*columns+col;
   const u=(col+.5)/columns,v=(row+.5)/rows;
@@ -193,7 +183,7 @@ export function fractalSurveyContacts(view, origin, range) {
    let lo=0,hi=1;
    for(let step=0;step<7;step++){
     const t=(lo+hi)/2;
-    if((sample(u+dx*t,v+dy*t)<0)===solid[i])lo=t;else hi=t;
+    if(sample(u+dx*t,v+dy*t)===solid[i])lo=t;else hi=t;
    }
    const x=u+dx*(lo+hi)/2,y=v+dy*(lo+hi)/2;
    const refinedDistance=Math.hypot((x-origin.x)*view.aspect,y-origin.y);
@@ -235,21 +225,22 @@ export function fractalCells(columns,rows,options={},phase=0){
  }
  return cells;
 }
-// Small topology LUT, inspired by structure-based ASCII synthesis.
+// Small topology LUT, inspired by structure-based ASCII synthesis. Only box
+// strokes: letter and checker shapes (X V ^ O) matched noise as often as edges.
 const contourTemplates=[
- ['─','000111000'],['│','010010010'],['/','001010100'],['\\','100010001'],
- ['+','010111010'],['X','101010101'],['V','101101010'],['^','010101101'],
- ['L','100100111'],['┐','111001001'],['┌','111100100'],['┘','001001111'],
- ['O','010101010'],['T','111010010'],['┴','010010111'],
+ ['─','000111000'],['│','010010010'],['╱','001010100'],['╲','100010001'],
+ ['┼','010111010'],['└','100100111'],['┐','111001001'],['┌','111100100'],['┘','001001111'],
+ ['┬','111010010'],['┴','010010111'],
  ['╱','011010110'],['╲','110010011'],['─','111000000'],['─','000000111'],
  ['│','100100100'],['│','001001001'],
 ].map(([symbol,shape])=>[symbol,parseInt(shape,2)]);
+export const contourGlyphs=Object.freeze([...new Set(contourTemplates.map(([symbol])=>symbol))]);
 const popcount=Array.from({length:512},(_,n)=>n.toString(2).replaceAll('0','').length);
 const contourTable=Array.from({length:512},(_,mask)=>{
  let symbol='',best=0;
  for(const [glyph,template] of contourTemplates){
   const score=popcount[mask&template]/popcount[mask|template];
-  if(score>=.64&&score>best){symbol=glyph;best=score;}
+  if(score>.8&&score>best){symbol=glyph;best=score;}
  }
  return symbol;
 });
@@ -265,37 +256,45 @@ export function contourGlyph(samples,minContrast){
 const detailScales=[1,2,4,8];
 export const fractalPassOptions=Object.freeze([1,2,3,4,5,6,7,8]);
 export const fractalFilters=Object.freeze(['classic','detail','clean']);
-const inkSteps=64;
-
-function blendInk(a,b,t){
- const channel=shift=>Math.round(((a>>>shift)&255)*(1-t)+((b>>>shift)&255)*t)<<shift;
- return (0xff000000|channel(16)|channel(8)|channel(0))>>>0;
-}
+// Supersample strata inside one sub-cell: four interleaved 2×2 sets that
+// together fill a 4×4 stratified lattice. Pass five takes the first set,
+// pass eight completes the lattice. The output grid never moves.
+export const fractalStrata=Object.freeze([[0,0],[1,1],[1,0],[0,1]].map(([a,b])=>
+ Object.freeze([[0,0],[1,0],[0,1],[1,1]].map(([i,j])=>Object.freeze([(2*i+a+.5)/4,(2*j+b+.5)/4])))));
+// Every pass is a power-of-two sub-grid of the base cell: 1, 2, 4 or 8 sample
+// columns and twice as many rows, so a sub-cell is square (pass one is the
+// ▀▄ half-block). Each sub-cell prints 2×2 inks, so every raster is the same
+// 16×32 pixels per cell (a finest sub-cell is 2×2). Later passes stay on the
+// finest grid and add strata instead of growing a non-integer sheet.
+// A pixel-bounded plate is native to the display instead: its sheets grow
+// toward physical pixels and its canvas is that pixel grid (nativeInkGrid).
 export function progressivePasses(width,height,levels=4,pixelBounds){
  if(!fractalPassOptions.includes(levels))throw Error('Choose between one and eight ANSI passes');
+ if(pixelBounds)return nativePasses(width,height,levels,pixelBounds);
+ let stratum=-1;
+ return Array.from({length:levels},(_,index)=>{
+  const scale=2**Math.min(3,index),cellWidth=16/scale;
+  if(index>3)stratum++;
+  return {pass:index+1,scale,columns:width*scale,rows:height*scale*2,cellWidth,cellHeight:cellWidth,stratum};
+ });
+}
+function nativePasses(width,height,levels,pixelBounds){
  const cap=Math.max(8,Math.min(26,1536/width,768/height));
  const detail=[.16,.36,.62,1];
- const passes=Array.from({length:levels},(_,index)=>{
-  const scale=2**index;
-  if(index<4)return {scale,columns:width*scale,rows:height*scale};
-  const density=8+(cap-8)*detail[index-4];
-  return {scale,columns:Math.ceil(width*density),rows:Math.ceil(height*density),probe:index-3};
+ let previousColumns=0;
+ return Array.from({length:levels},(_,index)=>{
+  const scale=2**index,density=index<4?scale:8+(cap-8)*detail[index-4];
+  const cellWidth=Math.max(1,Math.min(4,16/scale)),across=Math.min(2,cellWidth);
+  const columns=Math.max(Math.ceil(width*density),Math.ceil(previousColumns/across));
+  const pass={pass:index+1,scale,columns:Math.max(1,Math.min(columns,Math.floor(pixelBounds.width/across))),
+   rows:Math.max(1,Math.min(Math.ceil(height*density),Math.floor(pixelBounds.height/2))),cellWidth,cellHeight:cellWidth*2,stratum:-1};
+  previousColumns=pass.columns*across;
+  return pass;
  });
- if(pixelBounds){
-  let previousColumns=0;
-  for(const pass of passes){
-   const across=Math.min(2,Math.max(1,16/pass.scale));
-   const columns=Math.max(pass.columns,Math.ceil(previousColumns/across));
-   pass.columns=Math.max(1,Math.min(columns,Math.floor(pixelBounds.width/across)));
-   pass.rows=Math.max(1,Math.min(pass.rows,Math.floor(pixelBounds.height/2)));
-   previousColumns=pass.columns*across;
-  }
- }
- return passes;
 }
 
-// Presentation is separate from the received cell grid. Fine sheets must
-// survive the canvas copy before a display filter can reconstruct them.
+// Integer passes share one 16×32 backing per cell. A native plate's smooth
+// backing is its finest sheet, bounded by the display pixels.
 export function ansiPlateBacking(width,height,passes,{smooth=false,pixelBounds}={}){
  const last=passes.at(-1);
  const backing=smooth
@@ -306,16 +305,60 @@ export function ansiPlateBacking(width,height,passes,{smooth=false,pixelBounds}=
   : backing;
 }
 
-// Each saturated pass adds another point inside the same display cell.
-export function refinementProbe(index){
- return index ? [
-  ((index*.61803398875)%1-.5)*.88,
-  ((index*.41421356237)%1-.5)*.88,
- ] : [0,0];
+// Supersamples vote. The kept escape value is the weighted median of the
+// escaping samples, so the colour band is one a sample actually reached;
+// averaging iteration counts across cyclic bands invents colours no sample had.
+// The prior value stands for the escaping samples it already represents.
+export function escapeVote(samples,prior=-1,priorHits=0,priorCount=0){
+ const votes=[];
+ for(const n of samples)if(n>=0)votes.push([n,1]);
+ if(priorHits)votes.push([prior,priorHits]);
+ const hits=priorHits+votes.length-(priorHits?1:0),count=priorCount+samples.length;
+ if(!hits)return [-1,0,count];
+ votes.sort((a,b)=>a[0]-b[0]);
+ let half=hits/2,value=votes[0][0];
+ for(const [n,weight] of votes){value=n;half-=weight;if(half<=0)break;}
+ return [value,hits,count];
 }
-
-export function accumulateEscape(value,mean=0,hits=0){
- return value<0 ? [mean,hits] : [mean+(value-mean)/(hits+1),hits+1];
+// A cell earns more samples when it straddles the set boundary, its own
+// samples disagree, or its colour position moves a third of a ░▒▓ step
+// against a neighbour. Flat ink keeps the pass that already resolved it.
+export const refineThreshold=1/12;
+export function refinementError({values,hits,counts,columns,rows},index){
+ const v=values[index];
+ if(counts&&hits[index]&&hits[index]<counts[index])return Infinity;
+ const x=index%columns,y=(index-x)/columns;
+ let error=0;
+ for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+  const nx=x+dx,ny=y+dy;
+  if(nx<0||ny<0||nx>=columns||ny>=rows)continue;
+  const w=values[ny*columns+nx];
+  if((v<0)!==(w<0))return Infinity;
+  if(v>=0)error=Math.max(error,Math.abs(v-w)*.28);
+ }
+ return error;
+}
+// Child cells to sample in scanline order, inside parent cells whose error
+// exceeds the threshold.
+export function refinementOrder(parent,columns,rows){
+ const ratio=columns/parent.columns,down=rows/parent.rows,hot=new Uint8Array(parent.columns*parent.rows),order=[];
+ for(let i=0;i<hot.length;i++)hot[i]=Number(refinementError(parent,i)>refineThreshold);
+ for(let y=0;y<rows;y++){
+  const row=Math.floor(y/down)*parent.columns;
+  for(let x=0;x<columns;x++)if(hot[row+Math.floor(x/ratio)])order.push(y*columns+x);
+ }
+ return Int32Array.from(order);
+}
+// Ordered 4×4 Bayer thresholds and the CP437 shade lattices, both anchored to
+// backing pixels so the grain is one size at every pass.
+const bayer4=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+export function ansiShadeLattice(level,x,y){
+ if(level<=0)return false;
+ if(level>=4)return true;
+ const odd=y&1;
+ if(level===1)return (x&3)===(odd?1:3);
+ if(level===2)return ((x+y)&1)===1;
+ return (x&3)!==(odd?0:2);
 }
 export function refinementBudget(baseCells,baud,seconds,baseBytes=baseCells) {
  return visibleCells(baseCells,Math.max(0,seconds*baud/(baseBytes*10)));
@@ -450,6 +493,46 @@ export function mountAnsiLoupe(root,source,inspect){
 // Changing the camera can invalidate pixels without rewinding the carrier.
 const hasSampledArt=item=>Boolean(item.sample||item.sampleArtBatch);
 
+// GhostVGA prints: each glyph is rasterised once to a 1-bit 8×16 mask and
+// stamped opaque at a whole multiple of its cell. No fractional font sizes.
+const glyphMasks=new Map(),glyphTiles=new Map();
+let masksFromFont=false;
+ensureAnsiFont().then(ok=>{if(ok){masksFromFont=true;glyphMasks.clear();glyphTiles.clear();}});
+function glyphMask(doc,symbol){
+ let mask=glyphMasks.get(symbol);
+ if(mask)return mask;
+ const canvas=doc.createElement('canvas');canvas.width=8;canvas.height=16;
+ const context=canvas.getContext('2d',{willReadFrequently:true});
+ context.font='16px '+ansiFontFamily;context.textBaseline='top';context.fillStyle='#fff';
+ paintGlyph(context,symbol,0,0,8,16);
+ const data=context.getImageData(0,0,8,16).data;
+ mask=new Uint8Array(128);
+ for(let i=0;i<128;i++)mask[i]=data[i*4+3]>110?1:0;
+ if(masksFromFont)glyphMasks.set(symbol,mask);
+ return mask;
+}
+function glyphTile(doc,symbol,ink){
+ const key=symbol+ink;
+ let tile=glyphTiles.get(key);
+ if(tile)return tile;
+ const mask=glyphMask(doc,symbol);
+ tile=doc.createElement('canvas');tile.width=8;tile.height=16;
+ const context=tile.getContext('2d');context.fillStyle=ink;
+ for(let i=0;i<128;i++)if(mask[i])context.fillRect(i&7,i>>3,1,1);
+ if(masksFromFont){if(glyphTiles.size>=512)glyphTiles.delete(glyphTiles.keys().next().value);glyphTiles.set(key,tile);}
+ return tile;
+}
+// k is a whole multiple of the 8×16 cell and the origin snaps to device pixels.
+export function stampAnsiGlyph(doc,context,symbol,x,y,k,ink){
+ if(!symbol||symbol===' ')return;
+ const smoothing=context.imageSmoothingEnabled;context.imageSmoothingEnabled=false;
+ context.drawImage(glyphTile(doc,symbol,ink),Math.round(x),Math.round(y),8*k,16*k);
+ context.imageSmoothingEnabled=smoothing;
+}
+const stampAnsiText=(doc,context,text,x,y,k,ink)=>[...text].forEach((symbol,i)=>stampAnsiGlyph(doc,context,symbol,x+i*8*k,y,k,ink));
+// Pick the largest whole glyph multiple (1×–3×) that fits; null when even 1× does not.
+const glyphMultiple=(px,limit=3)=>px<16?null:Math.min(limit,Math.floor(px/16));
+
 export const heldZoomDepth=seconds=>Math.min(8,.5+Math.max(0,seconds-.22)*2.3);
 export const isArtPan=(dx,dy)=>Math.hypot(dx,dy)>=5;
 export function beginArtGesture(event,point,seconds){
@@ -487,7 +570,7 @@ export function mountAnsiFractal(root,{host,textureOnly=false,frameBudget=4}){
  const shadeRamp=()=>colors.map(word=>Array.from({length:16},(_,dim)=>shadeAnsiWord(word,dim)));
  let shaded=shadeRamp(),lightPainter,inkMode='rgb',resolveColour=ansiColourResolver();
 
- const cleanInks=new Map(),overlayInks=new Map();
+ const overlayInks=new Map();
  const glyph=(context,text,x,y,width,colour)=>{
   context.font=width*2+'px '+ansiFontFamily;
   context.textBaseline='top';
@@ -595,76 +678,80 @@ export function mountAnsiFractal(root,{host,textureOnly=false,frameBudget=4}){
  }
 
  function makeLayer(item,pass,prior){
-  // Hold the output at 16×32 backing pixels per original cell. The
-  // fourth layer gets 2×4 shade masks instead of quadrupling the raster.
-  const cellWidth=Math.max(1,Math.min(4,16/pass.scale)), cellHeight=cellWidth*2;
+  // An integer pass raster is the full plate backing: a coarse pass paints
+  // wider cells, never a smaller bitmap, so grain and prints keep one pitch.
+  const {cellWidth,cellHeight}=pass,across=Math.min(2,cellWidth);
   const raster=doc.createElement('canvas');
   raster.width=pass.columns*cellWidth;
   raster.height=pass.rows*cellHeight;
   const context=raster.getContext('2d',{alpha:false});
-  const size=pass.columns*pass.rows,values=hasSampledArt(item)?null:new Float32Array(size);
-  const across=Math.min(2,cellWidth);
-  const parent=values&&pass.probe?prior:null;
-  const layer={...pass,canvas:raster,context,values,filled:0,cellWidth,cellHeight,parent,across,
-   art:hasSampledArt(item)?new Uint32Array(size*across*2):null,
-   hits:parent?new Uint8Array(size):null,counts:parent?new Uint8Array(size):null,
-   samples:(parent?.samples??0)+1,
+  const size=pass.columns*pass.rows,art=hasSampledArt(item);
+  const layer={...pass,canvas:raster,context,filled:0,done:0,across,
+   values:art?null:new Float32Array(size),hits:art?null:new Uint8Array(size),counts:art?null:new Uint8Array(size),
+   art:art?new Uint32Array(size*across*2):null,order:null,inherited:false,fresh:null,
    image:context.createImageData(raster.width,raster.height)};
+  const parent=layer.values&&prior?.values&&prior.filled===prior.values.length?prior:null;
+  if(parent){
+   // Inherit the finished pass. Only cells whose error says the pass above
+   // has not resolved them are sampled again; the rest keep this ink.
+   const ratio=pass.columns/parent.columns,down=pass.rows/parent.rows;
+   for(let i=0;i<size;i++){
+    const x=i%pass.columns,y=(i-x)/pass.columns,from=Math.floor(y/down)*parent.columns+Math.floor(x/ratio);
+    layer.values[i]=parent.values[from];layer.hits[i]=parent.hits[from];layer.counts[i]=parent.counts[from];
+   }
+   layer.order=pass.stratum>=fractalStrata.length?new Int32Array(0):refinementOrder(parent,pass.columns,pass.rows);
+   layer.inherited=true;
+   if(parent.painted===parent.values.length&&parent.image.data.length===layer.image.data.length){
+    layer.image.data.set(parent.image.data);
+    layer.fresh=new Uint8Array(size);
+    for(const i of layer.order)layer.fresh[i]=1;
+    layer.phase=parent.phase;layer.theme=parent.theme;layer.filter=parent.filter;layer.painted=0;
+   }
+  }
   return layer;
  }
- function sampleThrough(layer,item,count,deadline){
-  const {columns,rows,values,probe,parent,hits,counts}=layer;
-  const [offsetX,offsetY]=refinementProbe(probe??0);
-  const sample=fractalSampler(item);
-  const sameGrid=parent?.columns===columns&&parent?.rows===rows;
-  for(let i=layer.filled;i<count;i++){
-   if((i&63)===0&&performance.now()>deadline)break;
-   const x=i%columns,y=Math.floor(i/columns);
-   let n=sample((x+.5+offsetX)/columns,(y+.5+offsetY)/rows);
-   if(hits){
-    let total=1,escaping=Number(n>=0),sum=n<0?0:n;
-    if(sameGrid){
-     const prior=parent.values[i],priorHits=parent.hits?.[i]??Number(prior>=0);
-     total+=parent.counts?.[i]??1;
-     escaping+=priorHits;sum+=priorHits*prior;
-    }else if(probe>=3){
-     const cx=Math.floor(x*parent.columns/columns),cy=Math.floor(y*parent.rows/rows);
-     const a=parent.values[cy*parent.columns+cx];
-     const b=parent.values[cy*parent.columns+Math.min(parent.columns-1,cx+1)];
-     const c=parent.values[Math.min(parent.rows-1,cy+1)*parent.columns+cx];
-     // Spend extra subcell probes where the outline or a narrow escape
-     // band would otherwise disappear between two high-resolution cells.
-     if((a<0)!==(b<0)||(a<0)!==(c<0)||a>=0&&Math.max(Math.abs(a-b),Math.abs(a-c))>1.2){
-      for(const [dx,dy] of [[.21,.73],[.77,.26],[.72,.76]]){
-       const mark=sample((x+dx)/columns,(y+dy)/rows);
-       if(mark>=0){sum+=mark;escaping++;}
-       total++;
-      }
-     }
-    }
-    counts[i]=total;hits[i]=escaping;
-    n=escaping?sum/escaping:-1;
+ function sampleThrough(layer,item,goal,deadline){
+  const {columns,values,hits,counts,order,stratum,inherited}=layer,size=values.length;
+  const sample=fractalSampler(item),total=order?order.length:size;
+  // A grid pass takes the sub-cell centre. A stratum pass adds its 2×2 set
+  // inside each sub-cell; without a parent it also takes the centre.
+  const points=stratum<0?null:inherited?fractalStrata[stratum]:[[.5,.5],...fractalStrata[stratum]];
+  const votes=points?new Float64Array(points.length):null;
+  for(let k=layer.done;k<goal;k++){
+   if((k&63)===0&&performance.now()>deadline)break;
+   const i=order?order[k]:k,x=i%columns,y=(i-x)/columns;
+   if(points){
+    for(let p=0;p<points.length;p++)votes[p]=sample((x+points[p][0])/columns,(y+points[p][1])/layer.rows);
+    [values[i],hits[i],counts[i]]=inherited?escapeVote(votes,values[i],hits[i],counts[i]):escapeVote(votes);
+   }else{
+    const n=sample((x+.5)/columns,(y+.5)/layer.rows);
+    values[i]=n;hits[i]=Number(n>=0);counts[i]=1;
    }
-   values[i]=n;layer.filled=i+1;
+   layer.done=k+1;
   }
+  layer.filled=layer.done<total?(order?order[layer.done]:layer.done):size;
  }
+ // Scanline position the refinement reaches after `share` of its cells.
+ const revealGoal=(layer,share)=>{
+  const total=layer.order?layer.order.length:layer.values.length,goal=Math.floor(total*share);
+  return {goal,cells:goal<total?(layer.order?layer.order[goal]:goal):layer.values.length};
+ };
  function sampleArtThrough(layer,item,frame,count,deadline){
   if(item.artPose&&!frame.artPose)frame.artPose=item.artPose(frame.artPhase??0);
-  const {columns,rows,across,scale}=layer;
-  const pass=Math.log2(scale)+1;
+  const {columns,rows,across,pass}=layer;
   const span=item.plane?2**-item.zoom:1,spanX=span*(item.viewport?.x??1),spanY=span*(item.viewport?.y??1);
   const left=item.plane?item.centerX-spanX/2:0,top=item.plane?item.centerY-spanY/2:0;
-  const [ox,oy]=refinementProbe(item.plane?layer.probe??0:0);
   if(item.sampleArtBatch){
    if(frame.filled===count||performance.now()>deadline)return;
-   item.sampleArtBatch({left,top,spanX,spanY,ox,oy,columns,rows,across,from:frame.filled,count,out:frame.art,pose:frame.artPose,pass});
+   // Batch renderers sample block centres; the grid itself never shifts.
+   item.sampleArtBatch({left,top,spanX,spanY,ox:0,oy:0,columns,rows,across,from:frame.filled,count,out:frame.art,pose:frame.artPose,pass});
    frame.filled=count;
    return;
   }
   for(let i=frame.filled;i<count;i++){
    if((i&63)===0&&performance.now()>deadline)break;
    for(let dy=0;dy<2;dy++)for(let dx=0;dx<across;dx++){
-    const u=(i%columns+(dx+.5+ox*.5)/across)/columns,v=(Math.floor(i/columns)+(dy+.5+oy*.5)*.5)/rows;
+    const u=(i%columns+(dx+.5)/across)/columns,v=(Math.floor(i/columns)+(dy+.5)*.5)/rows;
     const sampleX=left+u*spanX,sampleY=top+v*spanY;
     frame.art[(i*2+dy)*across+dx]=item.letterbox?
      ansiLetterboxInk(item.sample,sampleX,sampleY,frame.artPhase??0,pass,item.zoom,frame.artPose,item.letterbox):
@@ -683,45 +770,53 @@ export function mountAnsiFractal(root,{host,textureOnly=false,frameBudget=4}){
   }
  }
  const quadrantGlyphs=' ▘▝▀▖▌▞▛▗▚▐▜▄▙▟█';
+ const inkWord=m=>isAnsiRgb(m)?ansiRgbWord(m):shaded[m&15][15-(m>>>4&15)];
+ const inkDistance=(a,b)=>2*((a&255)-(b&255))**2+4*((a>>>8&255)-(b>>>8&255))**2+3*((a>>>16&255)-(b>>>16&255))**2;
+ const inkLuma=n=>(n&255)*2+(n>>>8&255)*5+(n>>>16&255)*2;
  function quadrantInk(layer,index,out){
+  // Least-error two-ink fit over the cell's own four inks (as ansiQuadrant
+  // does): both printed colours are inks the art sampled, never a mean.
   const {art,across}=layer,base=index*across*2;
-  let lo=Infinity,hi=-Infinity;
-  for(let q=0;q<4;q++){
-   const m=art[base+(q>>1)*across+(q%2)*Number(across===2)];
-   const rgb=isAnsiRgb(m)?ansiRgbWord(m):shaded[m&15][15-(m>>>4&15)];
-   out[3+q]=rgb;
-   const y=(rgb&255)*2+(rgb>>>8&255)*5+(rgb>>>16&255)*2;
-   lo=Math.min(lo,y);hi=Math.max(hi,y);
+  for(let q=0;q<4;q++)out[3+q]=inkWord(art[base+(q>>1)*across+(q&1)*(across-1)]);
+  let best=Infinity,lit=3,ground=3;
+  for(let a=0;a<4;a++)for(let b=a;b<4;b++){
+   let error=0;
+   for(let q=0;q<4;q++)error+=Math.min(inkDistance(out[3+q],out[3+a]),inkDistance(out[3+q],out[3+b]));
+   if(error<best){best=error;lit=a;ground=b;}
   }
-  let bits=0,ar=0,ag=0,ab=0,an=0,br=0,bg=0,bb=0,bn=0;
-  const split=(lo+hi)*.5;
-  for(let q=0;q<4;q++){
-   const n=out[3+q],r=n&255,g=n>>>8&255,b=n>>>16&255;
-   if(r*2+g*5+b*2>split){bits|=1<<q;ar+=r;ag+=g;ab+=b;an++;}
-   else{br+=r;bg+=g;bb+=b;bn++;}
-  }
-  out[0]=bits;
-  out[1]=an?0xff000000|Math.round(ar/an)|(Math.round(ag/an)<<8)|(Math.round(ab/an)<<16):0xff000000;
-  out[2]=0xff000000|Math.round(br/bn)|(Math.round(bg/bn)<<8)|(Math.round(bb/bn)<<16);
+  if(inkLuma(out[3+lit])<inkLuma(out[3+ground]))[lit,ground]=[ground,lit];
+  const fg=out[3+lit],bg=out[3+ground];
+  let bits=0;
+  if(fg!==bg)for(let q=0;q<4;q++)if(inkDistance(out[3+q],fg)<inkDistance(out[3+q],bg))bits|=1<<q;
+  out[0]=bits;out[1]=fg;out[2]=bg;
  }
  const hexWord=n=>'#'+(((n&255)<<16)|(n&65280)|(n>>>16&255)).toString(16).padStart(6,'0');
+ // The stroke takes the palette ink nearest a strong contrast to its ground.
+ function contrastInk(word){
+  const target=inkLuma(word)>9*114?colors[0]:colors[15];
+  const mix=(shift)=>Math.round(((word>>>shift)&255)*.45+((target>>>shift)&255)*.55)<<shift;
+  const aim=mix(0)|mix(8)|mix(16);
+  let best=colors[0],distance=Infinity;
+  for(const ink of colors){
+   if((ink&0xffffff)===(word&0xffffff))continue;
+   const d=inkDistance(ink,aim);
+   if(d<distance){distance=d;best=ink;}
+  }
+  return best;
+ }
  function quadrantStroke(layer,col,row){
-  // Fine passes share a two-pixel print area across adjacent sample cells.
-  const stride=printWidth(layer)/layer.cellWidth;
-  const center=Math.floor(stride/2);
-  if(col%stride!==center||row%stride!==center||
-     (row+stride-center)*layer.columns>layer.painted)return null;
-  const index=row*layer.columns+col;
-  const offset=index*layer.across*2;
-  for(let i=0;i<layer.across*2;i++){
-   const material=layer.art[offset+i],glyph=ansiInkGlyph(material);
-   if(glyph===' ')continue;
-   const rgb=isAnsiRgb(material);
-   if(!rgb&&(material&15)===0)continue;
-   const word=rgb?ansiRgbWord(material):shaded[material&15][15-((material>>>4)&15)];
-   const luminance=(word&255)*2+(word>>>8&255)*5+(word>>>16&255)*2;
-   const contrast=luminance>9*114?colors[0]:colors[15];
-   return {glyph,ink:hexWord(blendInk(word,contrast,.55)),alpha:.85};
+  // A print spans whole sub-cells from its top-left anchor and prints the
+  // first authored stroke inside that span.
+  const across=printWidth(layer)/layer.cellWidth,down=2*printWidth(layer)/layer.cellHeight;
+  if(col%across||row%down||(row+down)*layer.columns>layer.painted)return null;
+  for(let y=row;y<Math.min(layer.rows,row+down);y++)for(let x=col;x<Math.min(layer.columns,col+across);x++){
+   const offset=(y*layer.columns+x)*layer.across*2;
+   for(let i=0;i<layer.across*2;i++){
+    const material=layer.art[offset+i],glyph=ansiInkGlyph(material);
+    if(glyph===' ')continue;
+    if(!isAnsiRgb(material)&&(material&15)===0)continue;
+    return {glyph,ink:hexWord(contrastInk(inkWord(material)))};
+   }
   }
   return null;
  }
@@ -757,7 +852,7 @@ export function mountAnsiFractal(root,{host,textureOnly=false,frameBudget=4}){
     samples[i]=((shade&255)*.2126+(shade>>>8&255)*.7152+(shade>>>16&255)*.0722)/255;
    }
   }
-  const contour=contourGlyph(samples,art?.24:.30);
+  const contour=contourGlyph(samples,art?.34:.45);
   const n=values?.[index]??0,t=Math.max(0,(n-2)*.28+(layer.phase??0));
   const band=Math.floor(t)%(ramp.length-1);
   const pattern=rgb?0:(material>>>8)&7;
@@ -767,66 +862,53 @@ export function mountAnsiFractal(root,{host,textureOnly=false,frameBudget=4}){
   return {glyph:explicit!==' '?explicit:contour||density,stroked:explicit!==' '||!!contour,
    fg:art?(isAnsiRgb(material)?ansiRgbHex(material):material&15):ramp[Math.min(ramp.length-1,band+1)],bg:art?0:n<0?0:ramp[band]};
  }
- const printWidth=layer=>layer.art?Math.max(2,layer.cellWidth):([11,8,6,5,5,4,4,3][Math.log2(layer.scale)]??4);
+ // A print is a whole GhostVGA cell at least 8 backing pixels wide, on a
+ // multiple of the layer's own cell pitch.
+ const printWidth=layer=>Math.max(8,layer.cellWidth);
  function paintFieldGlyphs(layer,item,first,last){
   const {context,canvas,columns,rows,cellWidth,cellHeight}=layer;
-  // Fit a small real glyph over measured edges. On narrow cells use a
-  // character spanning adjacent samples, and let the loupe show the ink grid.
-  const step=printWidth(layer);
-  const glyphHeight=step*2;
+  const step=printWidth(layer),glyphHeight=step*2,k=step/8;
   const palette=ansiColourTheme(colorTheme).colours,samples=item.quadrantInk?null:new Float32Array(9);
   for(let y=first;y+glyphHeight<=last;y+=glyphHeight)for(let x=0;x+step<=canvas.width;x+=step){
    const col=Math.min(columns-1,Math.floor((x+step/2)/cellWidth));
    const row=Math.min(rows-1,Math.floor((y+glyphHeight/2)/cellHeight));
    if(item.quadrantInk){
-    const mark=quadrantStroke(layer,col,row);
-    if(mark){
-     context.globalAlpha=mark.alpha;
-     glyph(context,mark.glyph,x,y,step,mark.ink);
-    }
+    const mark=quadrantStroke(layer,x/cellWidth,y/cellHeight);
+    if(mark)stampAnsiGlyph(doc,context,mark.glyph,x,y,k,mark.ink);
     continue;
    }
    // Avoid reading edge neighborhoods across the serial paint boundary.
    if((row+1)*columns+col>=layer.filled)continue;
    const index=row*columns+col;
    if(layer.art&&!item.glyphInk&&ansiInkGlyph(layer.art[index*layer.across*2])===' ')continue;
+   // Field contours print only where the pass itself measured an unresolved edge.
+   if(layer.values&&refinementError(layer,index)<=refineThreshold)continue;
    const mark=fieldGlyph(layer,item,col,row,samples);
    if(!mark?.stroked||mark.fg===0)continue;
-   context.globalAlpha=layer.art?.58:.62;
-   glyph(context,mark.glyph,x,y,step,typeof mark.fg==='string'?mark.fg:palette[mark.fg]);
+   stampAnsiGlyph(doc,context,mark.glyph,x,y,k,typeof mark.fg==='string'?mark.fg:palette[mark.fg]);
   }
-  context.globalAlpha=1;
  }
  function paintLayer(layer,phase,item,count=layer.filled){
   const filter=layer.art?'classic':item.filter??'classic';
-  const detail=filter==='detail';
   if(layer.art)phase=layer.artPhase??0;
   else if(item.surface)phase=0;
   const sameInk=layer.phase===phase&&layer.theme===colorTheme&&layer.filter===filter;
   if(sameInk&&layer.painted>=count)return;
+  // Inherited pixels are valid only for the ink they were painted with.
+  if(!sameInk)layer.fresh=null;
   layer.phase=phase;
   layer.theme=colorTheme;
   layer.filter=filter;
-  const {context,canvas:raster,columns,values,cellWidth,cellHeight,image}=layer;
+  const {context,canvas:raster,columns,values,hits,counts,cellWidth,cellHeight,image,fresh}=layer;
   const ramp=rampFor(item),pixels=new Uint32Array(image.data.buffer),worldSpan=item.surface?2**-item.zoom:0;
-  if(filter==='clean'&&!cleanInks.has(ramp)){
-   cleanInks.set(ramp,ramp.slice(1).map((high,band)=>Array.from({length:inkSteps+1},
-    (_,step)=>blendInk(colors[ramp[band]],colors[high],step/inkSteps))));
-  }
-  const ink=filter==='clean'?cleanInks.get(ramp):null;
   const cell=item.quadrantInk&&layer.art?new Uint32Array(7):null;
   const start=sameInk?(layer.painted||0):0;
   layer.painted=count;
   for(let i=start;i<count;i++){
+   if(fresh&&!fresh[i])continue;
    const x=i%columns*cellWidth,y=Math.floor(i/columns)*cellHeight;
    if(hasSampledArt(item)||item.surface){
     const across=layer.across,blockWidth=cellWidth/across,blockHeight=cellHeight/2;
-    if(item.sampleArtBatch&&cell&&across===1){
-     const at=i*2, dst=y*raster.width+x;
-     pixels[dst]=ansiRgbWord(layer.art[at]);
-     pixels[dst+raster.width]=ansiRgbWord(layer.art[at+1]);
-     continue;
-    }
     if(cell)quadrantInk(layer,i,cell);
     for(let dy=0;dy<2;dy++)for(let dx=0;dx<across;dx++){
      if(cell){
@@ -854,27 +936,27 @@ export function mountAnsiFractal(root,{host,textureOnly=false,frameBudget=4}){
     }
     continue;
    }
-   const n=values[i],coverage=layer.counts?layer.hits[i]/layer.counts[i]:1;
-   const t=Math.max(0,(n-2)*.28+phase);
-   const band=Math.floor(t)%(ramp.length-1);
-   if(n<0||ink){
-    const shade=n<0?colors[0]:ink[band][Math.round(t%1*inkSteps)];
-    const color=n<0||coverage===1?shade:blendInk(colors[0],shade,coverage);
+   const n=values[i];
+   if(n<0){
     for(let py=0;py<cellHeight;py++){
      const offset=(y+py)*raster.width+x;
-     pixels.fill(color,offset,offset+cellWidth);
+     pixels.fill(colors[0],offset,offset+cellWidth);
     }
     continue;
    }
-   const density=detail ? t%1*4 : Math.floor((t%1)*3)+1;
-   const low=colors[ramp[band]],high=colors[ramp[band+1]];
-   // The fine filter uses actual subcell coverage at the edge and four
-   // palette thresholds in the exterior instead of three fixed VGA shades.
+   // Every pixel is one of two neighbouring ramp inks or black. Classic and
+   // clean print the CP437 ░▒▓ lattices (clean adds the solid ends); detail
+   // keeps four ordered thresholds. Edge coverage from the strata dithers
+   // against black on a 4×4 Bayer cell. All masks are anchored to backing
+   // pixels, so the grain is one size at every pass.
+   const t=Math.max(0,(n-2)*.28+phase),f=t%1;
+   const band=Math.floor(t)%(ramp.length-1);
+   const low=colors[ramp[band]],high=colors[ramp[band+1]],cover=hits[i]/counts[i]*16;
+   const level=filter==='clean'?Math.round(f*4):Math.floor(f*3)+1,density=f*4;
    for(let py=0;py<cellHeight;py++)for(let px=0;px<cellWidth;px++){
-    const mask=(x+px+(y+py)*3)%4;
-    const edgeMask=((x+px)*3+(y+py)*5)%4;
-    pixels[(y+py)*raster.width+x+px]=detail&&edgeMask+.5>coverage*4?colors[0]:
-     mask+(detail?.5:0)<density?high:low;
+    const X=x+px,Y=y+py;
+    pixels[Y*raster.width+X]=bayer4[(Y&3)*4+(X&3)]+.5>cover?colors[0]:
+     (filter==='detail'?(X+Y*3)%4+.5<density:ansiShadeLattice(level,X,Y))?high:low;
    }
   }
   const first=Math.floor(start/columns)*cellHeight,last=Math.ceil(count/columns)*cellHeight;
@@ -918,9 +1000,11 @@ export function mountAnsiFractal(root,{host,textureOnly=false,frameBudget=4}){
  }
  function fillExposedDuringDrag(item,phase){
   const columns=Math.min(item.width,52),rows=Math.min(item.height,24);
-  previewLayer??=makeLayer(item,{columns,rows,scale:1});
+  // The drag preview is a coarse grid pass painted on the plate's own cell pitch.
+  const cellWidth=passes[0].cellWidth*Math.ceil(item.width/columns);
+  previewLayer??=makeLayer(item,{pass:1,columns,rows,scale:1,cellWidth,cellHeight:cellWidth*2,stratum:-1});
   const layer=previewLayer;
-  layer.filled=0;layer.painted=0;layer.artPhase=phase;layer.artPose=null;
+  layer.filled=0;layer.done=0;layer.painted=0;layer.artPhase=phase;layer.artPose=null;
   if(hasSampledArt(item))sampleArtThrough(layer,item,layer,columns*rows,performance.now()+3);
   else sampleThrough(layer,item,columns*rows,performance.now()+3);
   paintLayer(layer,phase,item);
@@ -947,7 +1031,7 @@ export function mountAnsiFractal(root,{host,textureOnly=false,frameBudget=4}){
   }
   if(theme!==colorTheme){
    colorTheme=theme;colors=paletteWords(ansiColourTheme(theme).colours);
-   shaded=shadeRamp();cleanInks.clear();overlayInks.clear();
+   shaded=shadeRamp();overlayInks.clear();
    for(const layer of layers)if(layer)layer.phase=undefined;
    lastFrame='';
   }
@@ -1004,22 +1088,25 @@ export function mountAnsiFractal(root,{host,textureOnly=false,frameBudget=4}){
   if(!textureOnly){
    const fit=host.rect();
    const clipPath=item.iris&&!reduced?ansiIris((time-item.iris.at)/item.iris.duration,item.iris.x,item.iris.y):'';
-   const geometry=[fit.left,fit.top,fit.cellWidth,fit.cellHeight,item.column,item.row,item.width,item.height,clipPath,hasObjects,item.smoothInk,item.smoothSprites].join('/');
+   const geometry=[fit.left,fit.top,fit.cellWidth,fit.cellHeight,item.column,item.row,item.width,item.height,clipPath,hasObjects,item.smoothInk,item.smoothSprites,
+    item.bleed?innerWidth+'x'+innerHeight:''].join('/');
    if(geometry!==displayKey){
     const base=root.getBoundingClientRect();
-    const bounds={display:'block',left:(fit.left-base.left+(item.column-1)*fit.cellWidth)+'px',
-     top:(fit.top-base.top+(item.row-1)*fit.cellHeight)+'px',
-     width:item.width*fit.cellWidth+'px',height:item.height*fit.cellHeight+'px',clipPath,
+    // bleed: the plate covers its host edge to edge (the cell grid's margins
+    // included); the item's aspect is the host's, not its cells'.
+    const bounds={display:'block',left:item.bleed?'0px':(fit.left-base.left+(item.column-1)*fit.cellWidth)+'px',
+     top:item.bleed?'0px':(fit.top-base.top+(item.row-1)*fit.cellHeight)+'px',
+     width:item.bleed?base.width+'px':item.width*fit.cellWidth+'px',height:item.bleed?base.height+'px':item.height*fit.cellHeight+'px',clipPath,
      imageRendering:item.smoothInk?'auto':'pixelated'};
     Object.assign(canvas.style,bounds);
     if(hasObjects)Object.assign(objects.style,bounds,{imageRendering:item.smoothSprites?'auto':bounds.imageRendering});
     else if(objects)objects.style.display='none';
-    displayKey=geometry;
+    displayKey=geometry;shiftKey=''; // the bounds reset the clip: setShift re-applies it
    }
 
   }
-  const wanted=passes.map((pass,index)=>Math.floor(pass.columns*pass.rows*
-   (index===0?1:Math.max(0,Math.min(1,progress-index+1)))));
+  const shares=passes.map((pass,index)=>index===0?1:Math.max(0,Math.min(1,progress-index+1)));
+  const wanted=passes.map((pass,index)=>Math.floor(pass.columns*pass.rows*shares[index]));
   const finalIndex=wanted.findLastIndex(n=>n>0);
   const finalBottom=wanted[finalIndex]===passes[finalIndex].columns*passes[finalIndex].rows?finalIndex:finalIndex-1;
   const counts=passes.map(()=>0),deadline=performance.now()+(cameraRefining?Math.min(frameBudget*1.75,7):frameBudget);
@@ -1027,20 +1114,23 @@ export function mountAnsiFractal(root,{host,textureOnly=false,frameBudget=4}){
   const basePhase=item.artPose?layers[0]?.artPhase??phase:phase;
   const directCamera=Boolean(item.retainCameraProgress&&cameraRefining&&finalIndex===completeAt&&finalBottom===completeAt);
   if(directCamera)directGrade=true;
-  const first=directGrade?completeAt:snapshot||cameraRefining||hasSampledArt(item)?0:Math.min(3,finalBottom);
+  // Field passes always climb from the first: each finished pass decides
+  // which cells the next one samples at all.
+  const first=directGrade?completeAt:0;
   for(let index=first;index<=finalIndex&&!(item.preview&&snapshot);index++){
    const layer=layers[index]??=makeLayer(sampled,passes[index],layers[index-1]);
    const wasFilled=layer.filled;
-   if(layer.values&&layer.filled<wanted[index]){
-    sampleThrough(layer,sampled,wanted[index],deadline);
-    if(layer.filled===layer.values.length)layer.parent=null;
-   }
+   // A refining pass reveals in scanline order through its own refined cells;
+   // its grid goal is the first cell it has not sampled yet.
+   const goal=layer.values?revealGoal(layer,shares[index]):null;
+   if(goal&&layer.done<goal.goal)sampleThrough(layer,sampled,goal.goal,deadline);
    if(layer.art&&layer.filled<wanted[index]){
     layer.artPhase??=basePhase;
     sampleArtThrough(layer,sampled,layer,wanted[index],deadline);
    }
-   counts[index]=Math.min(wanted[index],layer.filled);
-   if(counts[index]<wanted[index]||(cameraRefining&&layer.filled>wasFilled&&
+   const target=goal?goal.cells:wanted[index];
+   counts[index]=Math.min(target,layer.filled);
+   if(counts[index]<target||(cameraRefining&&layer.filled>wasFilled&&
     layer.filled===layer.columns*layer.rows))break;
   }
   const top=counts.findLastIndex(count=>count>0);
@@ -1224,31 +1314,26 @@ export function mountAnsiFractal(root,{host,textureOnly=false,frameBudget=4}){
      objectsContext.drawImage(reflected,x*width,y*height,w*width,h*height);
      objectsContext.restore();
     };
-    // Text keeps its measured bounds even when Chrome substitutes a font.
+    // Text is whole GhostVGA cells at 1×, 2× or 3× of 8×16, snapped to device
+    // pixels: the largest multiple whose wrap fits the box. A fade below half
+    // is not printed; ink is never blended.
     put.textBlock=(text,x,y,w,h,size,ink,{maxSize=32,maxLines=3,alpha=1}={})=>{
      x=projectX(x);y=projectY(y);w*=scale/viewX;h*=scale/viewY;
      const boxW=w*width,boxH=h*height;
-     if(boxW<=0||boxH<=0||!visible(x,y,w,h))return;
-     const context=objectsContext;
-     let font=Math.min(maxSize,Math.max(1,size*height*scale/viewY)),lines,lineHeight;
-     context.save();
-     for(let attempt=0;attempt<12;attempt++){
-      context.font=font+'px '+ansiFontFamily;
-      lines=wrapAnsiText(text,boxW,line=>context.measureText(line).width);
-      lineHeight=font*1.18;
-      if(lines.length<=maxLines&&lines.length*lineHeight<=boxH)break;
-      font*=Math.min(.92,boxH/(lines.length*lineHeight),maxLines/lines.length);
+     if(boxW<=0||boxH<=0||!visible(x,y,w,h)||alpha<.5)return;
+     const context=objectsContext,font=Math.min(maxSize,size*height*scale/viewY);
+     let k=glyphMultiple(Math.max(16,font)),lines;
+     for(;;k--){
+      lines=wrapAnsiText(text,boxW,line=>[...line].length*8*k);
+      if(k===1||lines.length<=maxLines&&lines.length*16*k<=boxH)break;
      }
-     context.font=font+'px '+ansiFontFamily;
-     lines=wrapAnsiText(text,boxW,line=>context.measureText(line).width);
-     lineHeight=font*1.18;
+     lines=lines.slice(0,Math.max(1,Math.min(maxLines,Math.floor(boxH/(16*k)))));
+     context.save();
      context.beginPath();context.rect(x*width,y*height,boxW,boxH);context.clip();
-     context.fillStyle=resolveColour(ink);context.globalAlpha=clamp(alpha,0,1);
-     context.textAlign='center';context.textBaseline='top';
-     const top=y*height+Math.max(0,(boxH-lines.length*lineHeight)/2);
-     lines.forEach((line,i)=>context.fillText(line,x*width+boxW/2,top+i*lineHeight,boxW));
+     const top=Math.round(y*height+Math.max(0,(boxH-lines.length*16*k)/2)),colour=resolveColour(ink);
+     lines.forEach((line,i)=>stampAnsiText(doc,context,line,Math.round(x*width+(boxW-[...line].length*8*k)/2),top+i*16*k,k,colour));
      context.restore();
-     return {lines,fontSize:font,width:boxW,height:boxH};
+     return {lines,fontSize:16*k,width:boxW,height:boxH};
     };
     put.glyph=(symbol,x,y,size,ink,{hue=0,alpha=1,maxSize=32,depth,rotate=0}={},context=objectsContext)=>{
      if(depth!==undefined){
@@ -1376,7 +1461,7 @@ export function mountAnsiFractal(root,{host,textureOnly=false,frameBudget=4}){
   if(snapshot){
    // Order by apparent detail at the new zoom. Old pixels keep their ink
    // and replace fresh pixels only while they actually contain more detail.
-   const density=({view,layer})=>layer.columns*(1+.05*(layer.samples-1))*
+   const density=({view,layer})=>layer.columns*(1+.05*(layer.pass-1))*
     (view===sampled?1:2**(view.zoom-item.zoom)*.73);
    sheets.sort((a,b)=>density(a)-density(b));
   }
@@ -1501,15 +1586,16 @@ export function mountAnsiFractal(root,{host,textureOnly=false,frameBudget=4}){
      }
      inkCtx.putImageData(image,0,0);
      if(item.glyphInk&&density>=2){
-      const step=4,samples=new Float32Array(9),deck=surface==='deck';
-      for(let y=0;y<raster.height-7;y+=8)for(let x=0;x<raster.width-3;x+=4){
-       if(!pixels[(y+4)*raster.width+x+2])continue;
+      // Whole 8×16 GhostVGA prints on the hull raster's own pixel grid.
+      const samples=new Float32Array(9),deck=surface==='deck';
+      for(let y=0;y+16<=raster.height;y+=16)for(let x=0;x+8<=raster.width;x+=8){
+       if(!pixels[(y+8)*raster.width+x+4])continue;
        for(let i=0;i<9;i++){
-        const color=pixels[(y+1+Math.floor(i/3)*2)*raster.width+x+(i%3)]>>>0;
+        const color=pixels[(y+2+Math.floor(i/3)*6)*raster.width+x+1+(i%3)*3]>>>0;
         samples[i]=((color&255)*.2126+(color>>>8&255)*.7152+(color>>>16&255)*.0722)/255;
        }
-       const symbol=contourGlyph(samples,.29);
-       if(symbol)glyph(inkCtx,symbol,x,y,step,palette[deck?7:surface==='dimmed hull'?7:15]);
+       const symbol=contourGlyph(samples,.34);
+       if(symbol)stampAnsiGlyph(doc,inkCtx,symbol,x,y,1,palette[deck?7:surface==='dimmed hull'?7:15]);
       }
      }
      if(flightRasters.size>=14)flightRasters.delete(flightRasters.keys().next().value);
@@ -1618,7 +1704,21 @@ export function mountAnsiFractal(root,{host,textureOnly=false,frameBudget=4}){
  }
 
  let shipPick=null;
- return {canvas,inkBands:inspectionCells,surfaceSource(x,y){return shownRelief?reliefSourcePoint(shownRelief,x,y):{x,y};},setOpacity(value){
+ let shiftKey='0/0';
+ return {canvas,inkBands:inspectionCells,surfaceSource(x,y){return shownRelief?reliefSourcePoint(shownRelief,x,y):{x,y};},
+  // Slide the shown plate by (x, y) CSS px on the compositor, clipped to its
+  // own rect: two plates abutting in a pan (the station's decks) never repaint.
+  setShift(x=0,y=0){
+   x=Math.round(x);y=Math.round(y);
+   const key=x+'/'+y;
+   if(key===shiftKey)return;
+   shiftKey=key;
+   // A plate that bleeds to the host's edges needs no clip (the page clips it),
+   // and a clip that moves every frame would repaint the layer.
+   const moved=x||y,transform=moved?'translate3d('+x+'px,'+y+'px,0)':'';
+   const clip=moved&&!sampled?.bleed?'inset('+Math.max(0,-y)+'px '+Math.max(0,x)+'px '+Math.max(0,y)+'px '+Math.max(0,-x)+'px)':'';
+   for(const layer of [canvas,objects])if(layer){layer.style.transform=transform;layer.style.clipPath=clip;}
+  },setOpacity(value){
    const opacity=value===1?'':String(value);
    if(canvas.style.opacity===opacity)return;
    canvas.style.opacity=opacity;
@@ -2034,6 +2134,35 @@ export const bridgePanels=Object.freeze([
  {id:'video',x:33.03,y:6.20,ink:13,label:'TV',lines:['◈ VIDEO ARCHIVE','░▒▓█ ▶ █▓▒░','   STARDIVER']},
 ]);
 const lifeTicks=new WeakMap();
+// Crew marks leave the hull transform: letters and strokes become whole
+// GhostVGA cells on the device grid, never scaled text or antialiased paths.
+function onDevice(ctx,paint){
+ const m=ctx.getTransform(),to=(x,y)=>[m.a*x+m.c*y+m.e,m.b*x+m.d*y+m.f];
+ ctx.save();ctx.setTransform(1,0,0,1,0,0);
+ paint(to,Math.hypot(m.b,m.d),ctx.canvas.ownerDocument);
+ ctx.restore();
+}
+const strokeGlyph=(dx,dy)=>{
+ const angle=((Math.atan2(dy,dx)%Math.PI)+Math.PI)%Math.PI;
+ return angle<Math.PI/8||angle>=Math.PI*7/8?'─':angle<Math.PI*3/8?'╲':angle<Math.PI*5/8?'│':'╱';
+};
+// A path is printed as the box strokes of the 8×16 cells it crosses.
+function markPath(ctx,points,ink){
+ onDevice(ctx,(to,unit,doc)=>{
+  const seen=new Set();
+  for(let i=1;i<points.length;i++){
+   const [ax,ay]=to(...points[i-1]),[bx,by]=to(...points[i]);
+   const cx=Math.floor((ax+bx)/16)*8,cy=Math.floor((ay+by)/32)*16,key=cx+','+cy;
+   if(seen.has(key))continue;
+   seen.add(key);
+   stampAnsiGlyph(doc,ctx,strokeGlyph(bx-ax,by-ay),cx,cy,1,ink);
+  }
+ });
+}
+const arcPoints=(x,y,radius,from,to,steps=24)=>Array.from({length:steps+1},(_,i)=>{
+ const angle=from+(to-from)*i/steps;
+ return [x+Math.cos(angle)*radius,y+Math.sin(angle)*radius];
+});
 function paintCourierCrew(ctx,palette,item,ship,pass,time,age,held,bounds){
  const {pilot,life}=item;
  if(pilot){
@@ -2043,10 +2172,14 @@ function paintCourierCrew(ctx,palette,item,ship,pass,time,age,held,bounds){
    ctx.fillStyle=palette[8];ctx.fillRect(x-1,y-.40,2,.77);
    ctx.fillStyle=palette[ink];ctx.fillRect(x-.94,y-.34,1.88,.65);
    ctx.fillStyle=palette[0];ctx.fillRect(x-.83,y-.255,1.66,.46);
-   ctx.font='.128px '+ansiFontFamily;ctx.textBaseline='top';
-   lines.forEach((line,index)=>{
-    ctx.fillStyle=palette[index===0?15:ink];
-    ctx.fillText(line,x-.75,y-.23+index*.135,1.47);
+   onDevice(ctx,(to,unit,doc)=>{
+    // Readable only at a whole glyph size; a smaller panel shows its frame alone.
+    const k=glyphMultiple(.135*unit);
+    if(!k)return;
+    const [left,top]=to(x-.83,y-.255),[right,bottom]=to(x+.83,y+.205);
+    ctx.beginPath();ctx.rect(left,top,right-left,bottom-top);ctx.clip();
+    const [tx,ty]=to(x-.75,y-.23);
+    lines.forEach((line,index)=>stampAnsiText(doc,ctx,line,Math.round(tx),Math.round(ty)+index*16*k,k,palette[index===0?15:ink]));
    });
    ctx.fillStyle=palette[ink];
    ctx.fillRect(x+.73,y+.22,.11,.045);
@@ -2070,26 +2203,18 @@ function paintCourierCrew(ctx,palette,item,ship,pass,time,age,held,bounds){
  if(attack&&time-attack.at<.34){
   const {x:sx,y:sy,dx,dy,reach,ink,kind}=attack;
   const p=held?.56:clamp((time-attack.at)/(kind==='blade'?.23:.18),0,1);
-  ctx.save();
-  ctx.strokeStyle=palette[ink];ctx.fillStyle=palette[15];
+  // Fading marks drop out in steps instead of blending their ink.
   if(kind==='blade'){
    const angle=Math.atan2(dy,dx)+(p-.5)*2.1;
-   ctx.globalAlpha*=1-p*.82;
-   ctx.lineWidth=.055;
-   for(let ring=0;ring<3;ring++){
-    ctx.beginPath();ctx.arc(sx,sy,reach*(.83+ring*.083),angle-.75,angle+.21);ctx.stroke();
-   }
+   for(let ring=0;ring<(p<.4?3:p<.75?2:0);ring++)markPath(ctx,arcPoints(sx,sy,reach*(.83+ring*.083),angle-.75,angle+.21),palette[ink]);
   }else if(p<1){
    const end=reach*p,tail=Math.max(0,end-.62);
-   ctx.lineWidth=.065;
-   ctx.beginPath();ctx.moveTo(sx+dx*tail,sy+dy*tail);ctx.lineTo(sx+dx*end,sy+dy*end);ctx.stroke();
-   ctx.fillRect(sx+dx*end-.06,sy+dy*end-.045,.12,.09);
-  }else{
+   markPath(ctx,Array.from({length:9},(_,i)=>{const d=tail+(end-tail)*i/8;return [sx+dx*d,sy+dy*d];}),palette[ink]);
+   onDevice(ctx,(to,unit,doc)=>{const [hx,hy]=to(sx+dx*end,sy+dy*end);stampAnsiGlyph(doc,ctx,'■',Math.floor(hx/8)*8,Math.floor(hy/16)*16,1,palette[15]);});
+  }else if(time-attack.at<.26){
    const radius=.19+Math.max(0,time-attack.at-.18)*1.8;
-   ctx.lineWidth=.025;ctx.globalAlpha*=clamp((.34-(time-attack.at))/.16,0,1);
-   ctx.beginPath();ctx.arc(sx+dx*reach,sy+dy*reach,radius,0,Math.PI*2);ctx.stroke();
+   markPath(ctx,arcPoints(sx+dx*reach,sy+dy*reach,radius,0,Math.PI*2,32),palette[ink]);
   }
-  ctx.restore();
  }
  if(x+1<bounds.left||x-1>bounds.right||y+1<bounds.top||y-1>bounds.bottom)return;
  const walk=held?0:Math.max(0,1-(time-(pilot.movedAt??-Infinity))/.13);

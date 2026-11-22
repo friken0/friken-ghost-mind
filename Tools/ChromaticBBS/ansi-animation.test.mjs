@@ -182,3 +182,21 @@ test('ANSI++ accepts named weathered light and independent core and halo', async
  createAnsiLightPainter(doc).bloom(ctx,{x:0,y:0,radius:10,color:'#6699dd',power:1,shape});
  assert.deepEqual(kernels.map(pair=>pair.map(Math.round)),[[67,48],[8,6]]);
 });
+
+test('bloom keeps a restrained white core and combines glows by the brighter ink',async()=>{
+ const {ansiBloomProfile,ansiBloomWhiteCap,createAnsiLightPainter}=await import('./ansi-animation.mjs');
+ for(let pass=1;pass<=8;pass++)assert.ok(ansiBloomProfile(pass).white<=ansiBloomWhiteCap);
+ assert.ok(ansiBloomWhiteCap<=.3);
+ const blends=[],stops=[];
+ const context={save(){},restore(){},drawImage(){blends.push(this.globalCompositeOperation);},fillRect(){},
+  createRadialGradient:()=>({addColorStop(at,color){stops.push([at,color]);}})};
+ const doc={createElement:()=>({getContext:()=>context})};
+ const painter=createAnsiLightPainter(doc);
+ painter.bloom(context,{x:10,y:10,radius:8,color:'#55ffff',power:1,pass:8,shape:{white:1}});
+ painter.glow(context,{x:10,y:10,width:8,height:8,color:'#55ffff',power:1,pass:8});
+ assert.ok(blends.length>=3&&blends.every(mode=>mode==='lighten'));
+ // The white stop never reaches past the capped core.
+ const white=stops.filter(([,color])=>color==='#fff').map(([at])=>at);
+ const colourStart=stops.filter(([,color])=>color==='#55ffff').map(([at])=>at);
+ assert.ok(white.length&&colourStart.every(at=>at<=.012+ansiBloomWhiteCap*.25+1e-9||at>=.15));
+});
