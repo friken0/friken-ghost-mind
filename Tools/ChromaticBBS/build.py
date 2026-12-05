@@ -103,7 +103,7 @@ framework = json.loads((base/'framework.json').read_text())
 sources = []
 for name in ('vendor/sdf-craft/craft.mjs','vendor/sdf-craft/craft-shader.mjs','vendor/sdf-craft/runtime-catalogue.mjs','vendor/sdf-craft/recipe.mjs','vendor/sdf-craft/recipe-glsl.mjs','vendor/sdf-craft/texture-engine.mjs','vendor/sdf-craft/material-worker-source.mjs','vendor/sdf-craft/materials-client.mjs','vendor/sdf-craft/materials.mjs','vendor/sdf-craft/material-glsl.mjs','vendor/sdf-craft/roll.mjs','facial-rig.mjs','music-data.mjs','modem.mjs','audio.mjs','art-data.mjs','alien-comms.mjs','creation.mjs','causality.mjs','engine.mjs', 'canon.mjs', 'scanner.mjs', 'image-cinema.mjs', 'ansi-scenes.mjs', 'storycraft.mjs', 'staging-art.mjs','staging.mjs', 'chapters.mjs', 'storage.mjs', '../InfiniEngineSite/ghost-renderer.js',
              'dream-face.mjs','face-data.mjs', 'portrait.mjs', 'rose-data.mjs', 'postmark-bloom.mjs','stage.mjs',
-             'ansi-animation.mjs','ansi-ui.mjs','ansi-terminal.mjs','ansi-depth.mjs','ansi-fractal.mjs','ansi-detail-plane.mjs','ansi-scroll-document.mjs','ansi-mesh.mjs','boot-world.mjs', 'cinema.mjs', 'chapter-library.mjs', 'session-share.mjs', 'chapter-data.mjs', 'commentary.mjs', 'shell.mjs', 'juice.mjs', 'life-theater.mjs','roll-battle.mjs', 'recorded-voice.mjs', 'voice-data.mjs', 'neural-voice.mjs', 'speech.mjs', 'response.mjs', 'mind-data.mjs', 'story-guidance.mjs', 'turn-out-of-time-data.mjs', 'reply-discoveries.mjs', 'door-and-crew.mjs', 'response-theater.mjs','ghostlink-transport.mjs','ansi-sprites.mjs','ansi-skirmish.mjs','mind-adventure.mjs','subtitle-cues.mjs','native-response-host.mjs','illustration-data.mjs','image-depth.mjs','reply-media.mjs','letter-relay.mjs','letter-relay-art.mjs','ansi-illustration.mjs','native-response-program.mjs','reply-voice-scenes.mjs', 'retained-chapter.mjs', 'framework-mode.mjs', 'turn-out-of-time.mjs' if retained else 'app.mjs'):
+             'ansi-animation.mjs','ansi-ui.mjs','ansi-terminal.mjs','ansi-depth.mjs','ansi-fractal.mjs','ansi-detail-plane.mjs','ansi-scroll-document.mjs','ansi-mesh.mjs','boot-world.mjs', 'cinema.mjs', 'chapter-library.mjs', 'session-share.mjs', 'chapter-data.mjs', 'commentary.mjs', 'shell.mjs', 'juice.mjs', 'life-theater.mjs','roll-battle.mjs', 'recorded-voice.mjs', 'voice-data.mjs', 'neural-voice.mjs', 'speech.mjs', 'response.mjs', 'mind-data.mjs', 'story-guidance.mjs', 'turn-out-of-time-data.mjs', 'reply-discoveries.mjs', 'door-and-crew.mjs', 'response-theater.mjs','ghostlink-transport.mjs','ansi-sprites.mjs','ansi-skirmish.mjs','mind-adventure.mjs','story-text.mjs','voice-cues.mjs','story-timeline.mjs','story-log.mjs','native-response-host.mjs','illustration-data.mjs','image-depth.mjs','reply-media.mjs','letter-relay.mjs','letter-relay-art.mjs','ansi-illustration.mjs','native-response-program.mjs','reply-voice-scenes.mjs', 'retained-chapter.mjs', 'framework-mode.mjs', 'turn-out-of-time.mjs' if retained else 'app.mjs'):
     source = (base / name).read_text()
     if name == 'music-data.mjs' and args.bundle_track:
         tracks = json.loads((base/'media/manifest.json').read_text())['tracks']
@@ -168,6 +168,11 @@ for name in ('vendor/sdf-craft/craft.mjs','vendor/sdf-craft/craft-shader.mjs','v
         source = 'export const authoredBoot=' + json.dumps({'pack':packet,'parent':parent}, ensure_ascii=False).replace('</', '<\\/') + ';'
 
     exports = re.findall(r'^export (?:async )?(?:function|const|class|let) (\w+)', source, re.M)
+    for grp in re.findall(r'^export\s*\{([^}]+)\};\s*$', source, re.M):
+        for item in grp.split(','):
+            t = item.strip().split(' as ')
+            if t[0].strip():
+                exports.append((t[1].strip() + ': ' + t[0].strip()) if len(t) > 1 else t[0].strip())
     def bind_import(match):
         bindings = []
         for binding in match[1].split(','):
@@ -176,6 +181,7 @@ for name in ('vendor/sdf-craft/craft.mjs','vendor/sdf-craft/craft-shader.mjs','v
         dependency = posixpath.normpath(posixpath.join(posixpath.dirname(name), match[2].split('?', 1)[0]))
         return 'const {' + ','.join(bindings) + '} = carrierModules[' + json.dumps(dependency) + '];'
     source = re.sub(r"^import\s*\{([^}]+)\}\s*from\s*['\"]([^'\"]+)['\"];\s*$", bind_import, source, flags=re.M)
+    source = re.sub(r'^export\s*\{([^}]+)\};\s*$', '', source, flags=re.M)
     source = re.sub(r'^export (?=(?:(?:async )?function|const|class|let)\b)', '', source, flags=re.M)
     if re.search(r'^\s*(import|export)\b', source, re.M):
         raise ValueError(f'Unbundled module syntax in {name}')

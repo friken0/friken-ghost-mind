@@ -351,11 +351,6 @@ pool. Small glyph blooms remain tied to the emitting pass. Keep a dark
 or neutral surface close to the source so the light has contrast.
 The existing per-cell light and mesh composers retain their own paths.
 
-The New Earth studies at `/station-studies` let an artist compare one
-composition at 1×, 4.3× and 32×. Change the pass limit with the camera
-held still. Six passes are the comparison default. Reserve the smallest
-two sizes for engravings whose silhouette remains legible up close.
-
 ## Local morphs and layered particles
 
 [Life Arena](life-arena.html) is the browser witness for the ANSI++ creature
@@ -787,6 +782,170 @@ The next step is the GPU port of these samplers through compile-frik-field.mjs.
 
 Text is never shrunk with the art: `textLayer` (ansi-text.mjs) is a native 8x16
 VGA grid for HUD, panels and captions at every cell size.
+
+## The GPU road / 2026-11-25
+
+A scene on the CPU road is a JS `sample(x, y)` run for every quadrant on the
+pool's threads, then fitted on more threads, then painted. Measured on
+Prime's M1 (the perf log, `/api/perf`), the InfinityEye at EXTREME spent
+about 300 ms sampling and 50 ms fitting a picture: 9 pictures a second,
+with the display idle. The cost is the road, not the scene: a quarter of a
+million JS calls a picture, on a laptop whose efficiency cores set the pace
+of an even deal (`Pool.ThreadFast` / `Pool.ThreadSlow` now record that spread).
+
+`ansi-gpu-cells.mjs` is the second road. A scene says its sample in GLSL
+(`vec2 sceneAt(vec2 uv)` -> ramp row, light) and the card draws three passes:
+
+1. SAMPLE: a fragment a sub-cell; the light takes its ramp step (inks still
+   come only from authored ramps, graded by the theme).
+2. FIT: a fragment a cell; the two inks furthest apart are the cell's pair.
+3. PAINT: a fragment a device pixel; its sub-cell takes the nearer ink.
+
+Every display frame is a new picture; there is no pool and no warp. A cell
+is still two inks and a block glyph. Sub-cells are quadrants (2 x 2) or
+octants (2 x 4, the Unicode octant blocks: square sub-cells, twice the detail
+down the screen); SETUP's Edge passes picks them on this road (ONE:
+quadrants; TWO or AUTO: octants). There is no supersampling: a painting's
+smaller copies are filtered ahead of time (a block keeps its commonest colour
+family), and closer than a texel a sample the lookup is dithered on the 4 x 4
+lattice so magnified texels weave instead of standing as squares.
+
+The InfinityEye is the first scene on it (`infinity-eye-shader.mjs`, its
+data written into the shader as constants; `infinity-eye-gpu.mjs` loads the
+paintings as array textures). It has no CPU sampler any more. At the M1's
+screen (2880 x 1608, 480 x 131 cells, octants) the card's time on the
+authoring machine's 7900 XT is 0.2 to 0.3 ms a frame.
+
+Text in the picture stays in the picture: the room's plaques are GhostVGA
+glyph bits in a texture, engraved by the shader, resolving as the camera
+comes close. Nothing is stamped over the art but the caption strip and the
+camera's own aim box.
+
+Moving another scene here means saying its sampler in GLSL. The room, the
+station and the BBS scenes are large JS samplers; they stay on the CPU road
+until each is ported.
+
+### Porting a CPU scene: hybrid layers, a stage at a time (2026-11-26)
+
+A big scene is a heavy backdrop over the whole picture and small, intricate
+things over it (a ship, people, trams). It moves to the card a stage at a
+time, never in one rewrite, as two stacked canvases:
+
+- the card (a WebGL canvas, under): the stage's backdrop in GLSL, a new
+  picture every display frame at the live camera;
+- the pool (the scene's 2D canvas, over it, cleared each frame): the same
+  scene sampler asked for its sprites alone (a `layer` in its state; null
+  everywhere else), fitted onto a transparent ground (`background:
+  '#00000000'`), so a sprite's edge cells leave their empty quadrants clear.
+  A sampler that sets `sample.bounds` ([x0, y0, x1, y1]) is asked only for the
+  cells inside them (`sampleQuads`): a ship costs her own cells, not a screen.
+
+Which layer is drawn follows what has landed from the pool, not what was
+asked: a sprite picture goes over the card's backdrop (drawn at this camera),
+a whole picture is the picture. A stage change never flashes.
+
+The card's ramp table may be the scene's own table by material id (row = id),
+so a ported stage names the same materials as its CPU sampler; the engine's
+noise (`GLSL_NOISE`: hash2, noise2, fbm) is bit for bit the JS, so grain,
+stars and clouds land where they did. A sampler's shared plan (positions,
+lists, per-frame constants) is one function both renderers call
+(`galaxyPlan`): the card receives it as uniforms.
+
+Done: StarDiver's hyperspace and galaxy map (voyage-gpu.mjs, friktal-shell.mjs), and since 2026-11-27 its system map
+(the worlds' fractal ground, clouds, rings, moons, orbits; the star from forgePlan) and orbit up to the flight (the
+globe's ground as two passes ahead of the scene: the escape fields, then the settled coast and the heights its relief
+light reads) and your ship's hull (ship-forge-gpu.mjs: shipField in GLSL, equal to the JS at every sample), the pool
+drawing only the station and her cutaway deck over them (voyage-layer.test.mjs). That card runs in a worker
+(ansi-gpu-card-worker.mjs, `createCardWorker(canvas, {module, factory})`, any GPU road engine): ANGLE on D3D compiles a
+program at its first draw, which froze the page for 25 s while the voyage's compiled; in a worker the page never waits
+(the longest stall measured on a cold start: about 0.1 s) and shows the card once the worker has drawn a frame;
+the room's deep tier past the planets (room-gpu.mjs, first-room.mjs: the real
+sky and its figures, the procedural stars, the band and the galaxy, the Sun
+forged on the pool as the sprite), its Earth tier (the globe from the planet
+atlas texture; the Moon, the city's lamps and the Knight as the sprite layer) and
+the film's hyperspace (the pool draws only what its iris opens on; 2026-11-27).
+The station walk's bare deck, stage one (station-gpu.mjs, station-walk.mjs; 2026-11-27): station-world.mjs's ceilings,
+walls with every area program (airlock ring, dock struts, freight door, arc, garden, lantern bays, terraces, imprint
+pods, the landing's board and kiosk, the cinema's marquee, arcade, rain, sun court), each race's props, lamps, plating
+and windows, the floor with its sheen and contact shadows, the slab, the hull's band, the planet behind the glass, and
+the lit print of door signs and boards (each string's vector field and small form baked once into a text atlas from
+station-print.mjs printField). Both renderers draw from one plan (station-world.mjs deckPlan). The pool's sprite layer
+(S.layer 'sprites') is the people, the trams, every site screen with its own art (station-screens-art.mjs), the
+dressing, a door's room, the posters and overlays, a site's lift shafts and the station outside. The card holds only
+while float32 does (station-gpu.mjs cardView: a sub-cell at least 48 float steps of the view's largest coordinate);
+deeper, the pool's whole picture. On D3D11 its program takes about a minute to build the first time (the pool draws
+meanwhile; Chrome keeps the binary after).
+Next, in Prime's order (2026-11-26): the rest of the room's zoom-out (Sol,
+the Earth, the city, the house and the room); StarDiver's system map, orbit
+and stations (the planet ground may go back to the fractal surfaces); the
+station walk's architecture under its people and trams.
+
+An overlay goes on the card too (2026-11-27): `createGpuCells(canvas, {scene,
+ramps, overlay: true})` draws onto a clear ground, the GPU form of the CPU's
+`background: '#00000000'`. A `sceneAt` row of -1 is nothing there, an edge
+cell keeps its empty sub-cells clear, and the canvas is kept between draws.
+Friken.Ghost is drawn this way (`ghost-actor-gpu.mjs`), both the big face and
+the corner face. Neither has a scene pool any more.
+
+Mind the D3D compiler (Windows: ANGLE on D3D11). It inlines every call and
+unrolls every loop it can see the end of. Ghost's program took 22 s to build
+from cold. Two changes brought it to 3.4 s: one call site of each heavy
+function inside loops bounded by `n * uOne` (a uniform 1), and `pow(abs(x),
+6.)` in place of `x*x*x*x*x*x`, which alone had cost 18 s. Time a new
+scene's cold build in a fresh profile; Chrome caches the build after that.
+
+A deep zoom never hands the card a world coordinate. The room's camera goes
+to a view 2^62 world units tall and the card works in float32, so the main
+thread (doubles) works out each layer's own frame at the view's centre (a star
+octave's base cell as an int and the fraction into it, the sky point under the
+centre, the galaxy's kiloparsecs) and the card adds only the screen's offset in
+that layer's units. Whatever a sampler builds once a frame from data (the real
+sky's quadrant grid from 9,000 catalogue stars) is built on the main thread
+and uploaded as a texture.
+
+The card keeps the CPU's edge pass: `draw({vote: 2})` takes a 2 x 2 vote in
+every sub-cell (the material most samples found, at their mean light; an
+accent wins wherever any sample found it), so a star a quadrant wide shows as
+it does at TWO. A ramp's flags ride in the ramp table: `gradient` (a glow)
+takes the full ordered dither between its steps, `accent` wins the vote
+(`setRamps(table, accentIds)` for a scene that lists its accents apart).
+
+A light past 1 is a burn: the sample pass takes the ramp's ink toward white
+by the excess. A lightning strike, a glint on water, the heart of a flame
+read as light, not as a paler paint.
+
+A scene a page opens straight onto may name how it is best seen
+(`sceneDefaults` in render-settings.mjs): those apply wherever the player
+has not chosen, for the visit, and are never saved over their choices.
+
+### Living pictures: an image in, a 2.5D scene out
+
+Any flat image (a painting, a photograph, a render) becomes a picture the
+engine can light, move and look into. Three steps:
+
+1. `python depth-maps.py <dir>` writes a depth map beside each image
+   (Depth Anything V2, on this machine). Skip it when the art has its own.
+2. `python prepare-living-pictures.py --set art/<set>` reads
+   `art/<set>/features.json` (the pictures, and optionally their living
+   regions and windows) and writes each picture as colour families, light
+   along each family's ramp, depth, bloom and region masks.
+3. `ansi-living-picture.mjs` loads a set as array textures and gives a scene
+   `paintAt(v, uv, t, q, par)` in GLSL: parallax through the depth, the
+   regions' motion, filtered smaller copies, dithered magnification, relief
+   light, bloom, sparkle, a storm's strikes, suns with rays, window shafts.
+
+`/studies/living-picture.html?set=<set>` shows any prepared set on a mat
+(`living-picture-view.mjs`): look at a new set there before building a scene
+round it. Two sets exist: `art/infinity-eye` (Masha's four chapters, with
+regions and windows; the InfinityEye is the scene built round it) and
+`art/living-visitors` (the five visitors' portraits, from images and depth
+the repo already had, no regions). A picture with no regions still gets the
+depth sway, relief light and bloom.
+
+Regions are authored by hand from the picture (`features.json`; the kinds are
+listed at the top of the prepare script). Measure them on the image: an orb
+or an eye a few hundredths off reads as wrong at once.
+
 
 ## The room's sky traffic / 2026-11-20
 
@@ -1226,3 +1385,229 @@ sunspot pits with lit far walls; the finer octaves (6x convective sub-cells
 with magnetic bright points and fibrous threads in the lanes, 36x and 216x
 turbulence) take the same shift, at most three cell lookups a point.
 `/studies/star-forge` serves the type sheet (server.mjs).
+
+## Story deck / 2026-11-22
+
+Every story the game tells (the PC booting, Ghost and Else talking, the
+board's sign-on, a reply, a film) is one kind of thing: a timeline of beats
+on one clock, story time T, played by the one story stage on the page.
+
+- `story-timeline.mjs` (pure): `compileStory(spec)` turns beats `{who, say |
+  text, take, type | cps, hold, dur, scene, cues, retell, when, log}` into
+  beats on the clock and reading UNITS (sentences; a tape line is one unit).
+  `storyAt`, `spokenChars`, `lineBack` / `lineForward` (finish the typing,
+  then the next sentence) / `snapToUnit`, `sceneAt`, `crossedCues`,
+  `withBeat` (a measured clip and its sentence marks; the reader never jumps).
+- `story-transport.mjs` (pure): play, pause, shuttle x2/x4/x8 both ways,
+  hurry, scrub, step, speed; `epoch` bumps on every discontinuity;
+  `ffPastHigh: false` is the watch-it-once policy.
+- `story-log.mjs` (pure): the sentence splitter and the stable wrap; the
+  rolling view (the current sentence spoken white / unspoken dim, earlier
+  lines dimmer, the line being read kept for its reading grace); the full log
+  (no spoilers past the furthest point heard); the visit's journal.
+- `story-telling.mjs` (pure): a story is a graph, a telling is its decisions,
+  `retell(story, {at, alt | choice})` keeps the prefix byte-identical and
+  recompiles the rest under the new facts (`when` beats appear or vanish).
+  Alternatives may `require` a skill: StarDiver's skill tree plugs in there.
+- `story-voice.mjs`: one voice channel a page, keyed (story, telling, beat,
+  epoch); the playing take is the master clock; pause resumes at the offset;
+  a seek replays the sentence's acted audio from its mark (`voice-marks.mjs`:
+  predicted from the cue script, moved to the nearest real silence); a
+  shuttle skims through a low-pass, never the acted voice stretched.
+- `story-deck.mjs` + `story-player.mjs`: the deck is cells on the one UI
+  plane (`topBar().surface`), claimed in ui-layout (`story:deck` PRIORITY.story,
+  `story:log` storyLog, `story:chip` storyChip), bottom centre above the nav
+  line. Keys (one capture listener, mounted before the page's own, live only
+  while a story is): SPACE/ENTER next (hold: hurry), K play/pause, J/L back /
+  forward (hold: rewind / skim), `,` `.` step, `[` `]` speed, H the log, R
+  retell, ESC collapse the log, else skip. F1 lists them; F2 has story speed,
+  caption rows, auto-advance, skim sound.
+
+The single clock rule: a host paints a story's scene from T only (the PC's
+CRT is `tapeAt(tapeOf(story), T)`); impure effects (the POST beep, a stored
+flag) are cues, fired only on forward play. First adopter: the room's PC
+boot and Ghost's connection (`postStorySpec` / `connectStorySpec` in
+room-boot.mjs); with `?retell` or `?debug`, R at Ghost's echo login retells
+it his way. `story-adoption.test.mjs` lists every surface, what moved and
+what is still pending.
+
+## Characters as impostors, and what a real 60 costs / 2026-11-23
+
+How every kind of art is made, and when it is made:
+
+| Art | Made by | Cost a sample | When it is sampled |
+| --- | --- | --- | --- |
+| Room, station decks, planets, stars, ships | authored samplers (`room-world.mjs`, `station-world.mjs`, `voyage.mjs`...) on the scene pool's threads | well under a microsecond | every frame |
+| Fractal fields | `gpu-escape.mjs` on the GPU, one draw a grid | (GPU) | on camera change |
+| Bodies (`body-forge.mjs` + `head-loft`, `torso-loft`, `limb-loft`) | a distance field ray-marched per sample | ~18 us a hit (100-1000x a room's) | **once**: baked into impostor tiles, read ever after |
+| The study's backdrop (the height charts) | its sampler, kept as a still layer | one array read once kept | on camera change only |
+
+The ANSI++ pipeline itself is unchanged: samples per quadrant on the scene pool
+(`ansi-scene-pool.mjs`), the fit on its fit threads, `paintCells` on the page.
+A "60" means the pool lands 60 fitted frames a second with the moving things in
+them changed, not that the page repaints an old frame 60 times.
+
+**Impostors (`figure-bake.mjs`, `figure-bake-worker.mjs`, `figure-bank.mjs`).**
+A body is baked into G-buffer tiles: 32x32 samples a tile in the figure's own
+metres at a power-of-two spacing (`exp`: 2^exp metres a sample), each sample
+its material slot, body-forge's own shading (so its painted detail survives),
+the normal's view-plane x and y (for the scene's relight: key, rim) and depth.
+A pose is keyed (`poseKey`) by the spec's hash, the yaw bucket, the look
+(outfit, splices, layer, modesty, soft-tissue gain), the pose, its cycle frame
+(walk and run: 16 frames a cycle, the soft tissue's bounce baked in) and a
+variant (`mouth1`, `mouth2`, `blink`: only the head's box is re-baked; the
+lookup reads the rest from the base pose). The walk frame comes from the
+distance walked over the body's own stride (`strideFrame`, `strideOf`: twice
+the ankle's sweep a cycle), so feet hold the floor at any speed.
+
+- **The bank** (main thread, one a page: `sharedFigureBank()`): a scene says
+  each frame what it shows (`bank.want`: pose, exp, the visible rect); the bank
+  bakes on 2-4 threads of its own (half the cores: 4 on an M1), coarse first
+  (exp+2: the figure is complete in a frame or two) then exact, the current
+  frame before the rest of its cycle. A whole pose is baked at once up to 64
+  tiles; past that (a close-up) only the tiles in view: the deep zoom's
+  on-demand bake. Tiles go to every scene thread through `pool.send` (the
+  pool's new `receive` hook) and to IndexedDB, keyed by a hash of the body's
+  code (body-forge, its lofts, the baker): a second visit reads its bodies back
+  (measured: 3438 tiles, 20 walking bodies ready in 1.0 s instead of 4.9 s),
+  and changed anatomy never shows a stale bake.
+- **The lookup** (`impostorLook`, scene threads): the pose's own box first (no
+  body there: null at once), then the tile at exp, coarser mips, finer ones,
+  then stand-ins (the nearest frames of the cycle, a turning body's last yaws).
+  Nothing covers it: `MISS`, and the scene draws that sample its old way (the
+  study marches two tiers coarse; the station draws its 2D figure) until the
+  bake lands. A scene thread never waits on a bake.
+- **Relight** (`relight`): body-forge's shading times the place's key, plus a
+  rim on the side the normal faces. Depth of field in the station's two-shot is
+  unchanged: it scatters sample positions, which an impostor reads like any.
+
+**Per-layer timing.** Moving bodies are re-read every frame (a lookup);
+the study's backdrop is a still layer kept per thread while the camera holds
+(a walking lineup re-reads only its bodies); the pass governor
+(`passGovernor`) drops to one pass when two do not fit the frame (the
+study now uses it: on 6 threads a walking lineup holds 60 at one pass; two
+passes come back when they fit). Not done:
+reprojecting a still layer on a pan (a pan re-samples it: cheap layers only).
+
+**Into the game.** The station walk's residents are their seeds' rolled
+characters (`rollCharacter`: job, fad, plan, kit) and your captain is the body
+bought at the clone lab (`captainSpec` over `port.body.edits`, sent as
+`captainBody` in the walk model), drawn as impostors (`walkBodiesFrame` in
+station-walk.mjs, `figureAt` in station-world.mjs): profile while walking,
+three-quarter standing, mouths from the talk variants, a finer exp in focus.
+A soul, a spacesuit and a seated captain keep the drawn 2D figure (body-forge
+has no seated pose). The clone lab's try-on booth reads the same bank: a
+browsed holo bakes once (its first moments marched), then the booth is tiles.
+`?impostors=0` on the study or the walk shows the old way, for comparison.
+
+**Measured** (this PC, headless, `hardwareConcurrency` 8 so the pool runs 6
+threads like an M1; landed frames a second, 1600x900):
+
+| Scene | Before | Impostors |
+| --- | --- | --- |
+| Study, 20 bodies walking, FINE | 6.3 (pan 6.5, zoom 3.3) | 60 (pan 60, zoom 58) |
+| Study, 20 bodies walking, EXTRA FINE | 6.0 (pan 6.8, zoom 4.0) | 59 (pan 59.5, zoom 56) |
+| Study, 20 bodies standing, FINE pan / zoom | 48 / 41 | 60 / 60 |
+| Study, 60 bodies (3 views each) walking, FINE | - | 60 (pan 60, zoom 60; one pass: the governor's call) |
+| Study, 20 bodies turning and walking (spin) | - | 42-45 (bake-bound) |
+| Try-on booth (you and a holo) | 8 | 60 |
+| Station two-shot (drawn figures vs bodies) | 74 | 132 |
+| Station deck, a crowd of residents (near / wide) | 124 / 129 (drawn figures) | 143 / 121 (bodies) |
+
+Cold bake costs (CPU, 4 bake threads): a standing lineup of 20 in ~0.3 s of
+wall time, their 16-frame walk cycles in ~5 s (every figure shows a coarse
+pose within a frame or two and sharpens); IndexedDB serves the rest after.
+Machine noise matters: other work on this PC halved some runs; numbers above
+are clean repeats. The M1 itself was not measured here.
+
+**What is left.** The bake is CPU (`figure-bake-worker.mjs`); a WebGL2 port of
+body-forge's field (the `gpu-escape.mjs` pattern, MRT G-buffer) would make
+bakes milliseconds and lift the one case still bake-bound (bodies turning
+continuously while walking: 48 yaws x 16 frames each). Tattoo animation and
+the study's cutaway are drawn the direct way (keyed per time, not baked), as
+is a zoom past `EXP_MIN` (half a millimetre a sample) in the study. A still
+layer is not reprojected on pans. There is no seated pose; the baker's `blink`
+variant exists but no scene asks for it yet (the station's bodies hold their eyes open).
+
+## The tram ride / 2026-11-24
+
+Ride New Earth's two lines in [the tram study](tram-ride.html)
+(`tram-ride.mjs`, `tram-ride-view.mjs`). Pick a stop on your line to ride there,
+or a stop on the other line to stand on its platform. The camera is the shot's
+own (`rideShot`): close on the captain while the doors close; out as the car
+gets going; back in to the arrival platform as the doors open. A hop under
+eight seconds plays in real time. A longer one fast-forwards through its
+middle, so the whole Long Line plays in 18 s. Review a moment with
+`?line=&from=&to=&t=&hold=1`. `__tram.look(dz, dx, dy)` looks closer or wider
+than the shot, and `__tram.rest(line, stop, time)` stands you on a platform at
+a moment of the timetable.
+
+Platforms stand in front of the car, on the walk plane. Their edge hides the
+bogies, the people wait in front of the car, and name boards hang on the far
+wall over the roof. Through the windows you see the enamel name panels on the
+far wall. A Loop stop on the hull wall is its deck's floor crossing the front
+of the shaft, with a gate that folds aside as the doors open. As the cab
+climbs, every deck's floor passes in front of it. Each car draws at three
+distances. Close, it has seams, rivets, turning wheels, the pantograph and its
+sparks. Further out it is a silhouette with warm lit windows. Far off it is a
+lit bead with a comet tail, on a track that reads as a lit thread in the
+line's colour. Pass labels are decluttered for the view each moment plans, so
+the wide shots carry only stops, districts and gems.
+
+## Berth Nine: the arrival / 2026-11-27
+
+Walk it at [the concept-station study](concept-station.html) with
+`?site=arrival`. It is three screens, then the canopy deck: your own ship
+at the dock, the arrivals hall with its customs check, and the Arbor. Prime
+asked for new-earth sci-fi, cyberpunk with Star Control 2's fun and Space
+Quest's quirk, and no old-world stone or arches. `arrival-site.mjs` holds the
+site, its Rootlift and its machinery. `arrival-kit.mjs` holds the one palette
+and the one architectural language. Each screen has its own art module:
+`arrival-berth.mjs`, `arrival-customs.mjs` and `arrival-arbor.mjs`.
+`arrival-art.mjs` joins them, and `arrival-hull.mjs` is the section around
+them. The study's frame (`concept-station-view.mjs`) takes site packs, so
+Halcyon Reach and Berth Nine share one topBar, scene camera, panels and
+cast.
+
+- **Cohesion is a kit, not a habit.** Every wall is cool composite in tall
+  vertical slats, with reveals and teal LED ribs. Masonry proportions read
+  as stone, so walls never use them. Every wall carries graphite trim and
+  chamfered portals, and the same ceiling: conduit, cable tray, strip
+  lights and a clerestory onto the far ring. Wayfinding stripes in teal,
+  magenta and amber run at one height (y -5.6) through every hall and
+  round the Arbor's foot. The far ring of Halcyon Reach shows through
+  every glass, and it ties the skies together.
+- **Seamless pans: one strip.** The three screens are one continuous art
+  function (`stripAt`). Anything that straddles an edge is drawn by one
+  function that both sides call. At berth | customs that is the ARRIVALS ›
+  CUSTOMS sign; at customs | arbor it is the hall's end wall. The floor
+  shears its plates the same everywhere: an oblique view, not a vanishing
+  point, so seams line up across screens.
+- **Machinery is page state, drawn by the art.** `createArrivalMachine`
+  holds the captain at a shut door. The airlock seals, sprays decon mist
+  under sweeping amber beams, runs its board and opens the far door. The
+  customs arch holds him in its light curtain while the wall readout
+  scans his hold and his pockets line by line, then stamps CLEARED* and
+  slides the barrier. The world reads it through `S.live` and
+  `setLive`, and the page resamples only the regions that move (`fresh`).
+- **The tree is strands, not shapes.** The trunk is eleven tapered strands
+  twisting round a flaring bundle, with climber roots fused over them. The
+  front strands part round the Rootlift door and round two windows onto
+  its glass shaft. Main roots are drawn by hand as S-curve buttresses, and
+  their children always turn down into the soil. Each root's tip sinks
+  into a moss mound, or goes through a collar in the deck's edge into the
+  pit under it. Bark is plates between furrows that wander and break off,
+  mottled, with knots, moss where the bark faces up, fungi underneath and
+  a keyline at the silhouette. The canopy is nine masses built of clumps.
+  It is lit at two scales, mass then clump, with the grow light's magenta
+  only on the top rims. Lantern strings hang under it, and cyber-graft
+  sockets sit in the bark where the data cables plug in.
+- **A figure behind a counter** (the customs officer) carries a `cut`:
+  the world hides it below that height, so the art's desk shows in front.
+- **Cost.** Leaf blades come from a 64 × 64 table, and a leaf search reads
+  only the 2 × 2 cells that can reach the sample. A rim gap falls through
+  to at most two clumps. Drones are placed once a frame. Tests:
+  `arrival-site.test.mjs`, `arrival-art.test.mjs`. Bench rows: `berth9`,
+  `customs9`, `arbor9`.
+
+Exploratory notes on StarDiver rooms, planetary sites and walkable depth are in [StarDiver location art](StarDiver-Location-Art.md).

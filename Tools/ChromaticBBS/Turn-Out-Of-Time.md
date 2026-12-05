@@ -280,7 +280,7 @@ The recipient should be able to understand the opening while tired.
 
 A topic's ninety-to-one-hundred-sixty words form a self-contained answer.
 Speak its title before the body, with the same source order in the captions.
-`subtitle-cues.mjs` compiles stable phrase pages once from original UTF-16
+`story-log.mjs` compiles stable phrase pages once from original UTF-16
 source offsets. Within a page, only the heard/unheard colouring advances;
 never move the text box or recrop a rolling suffix at each word. Fit at most
 three rows of76cells. Waiting, failure and cancel preserve what was actually

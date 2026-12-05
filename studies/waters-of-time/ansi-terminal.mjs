@@ -1,22 +1,15 @@
 import {ensureAnsiFont,ansiFontFamily} from './ansi-ui.mjs';
 import {ansiScene,ansiSessionTheme} from './ansi-scenes.mjs';
-import {ansiColourModes,ansiColourResolver,ansiPalette as sharedAnsiPalette,ansiRGB,ansiBloomProfile,ansiLightPulse,ansiHueColour,ansiInk,createAnsiAnimator,createAnsiLightPainter,ansiCymaticCell,drawAnsiCell} from './ansi-animation.mjs?v=surface-light-3';
-import {modemStages,modemDuration} from './modem.mjs';
+import {ansiColourModes,ansiColourResolver,ansiPalette as sharedAnsiPalette,ansiRGB,ansiBloomProfile,ansiLightPulse,ansiHueColour,ansiInk,createAnsiAnimator,createAnsiLightPainter,ansiCymaticCell,drawAnsiCell,ansiColourThemes,ansiColourTheme} from './ansi-animation.mjs?v=surface-light-3';
+import {modemStages,modemDuration,ansiLineRates} from './modem.mjs';
 export const ansiPalette=sharedAnsiPalette;
+export {ansiColourThemes,ansiColourTheme,ansiLineRates};
 /* An actual bounded 80-column ANSI terminal, streamed at serial 8N1 speed.
  * The connection is theatre, not a claim of remote traffic. No raster art,
  * second animation clock, network input or terminal escape execution. */
 export const ansiGeometry=Object.freeze({columns:80,rows:25,cellWidth:16,cellHeight:32,bps:2400,bitsPerByte:10});
 // A palette changes display inks only. ANSI indices, source cells, serial
 // progress, animation tracks and hit regions remain exactly the same.
-export const ansiColourThemes=Object.freeze([
- Object.freeze({id:'ansi',label:'ANSI++',colours:ansiPalette}),
- Object.freeze({id:'ice',label:'ICE',colours:Object.freeze(['#020810','#7e3359','#247e81','#8b7047','#153c71','#705a98','#368dba','#9daebe','#3c5369','#ff7fa3','#70e4ba','#ffe8a0','#749fff','#d6a7ff','#86f1ff','#f3fbff'])}),
- Object.freeze({id:'ember',label:'EMBER',colours:Object.freeze(['#090401','#8d2921','#536727','#966021','#2e355c','#874254','#a97631','#c7aa83','#59463a','#ff7950','#b8c667','#ffd773','#9d96c0','#f5a099','#ffd49b','#fff5d8'])}),
- Object.freeze({id:'phosphor',label:'PHOSPHOR',colours:Object.freeze(['#010703','#1c4c2a','#285f38','#3d7044','#143d27','#346b45','#4b8255','#81a982','#34573b','#a3d998','#94dd94','#c0edab','#63b98b','#b1dfb9','#91f0b3','#e1ffe0'])}),
- Object.freeze({id:'noir',label:'NOIR',colours:Object.freeze(['#050509','#3e3a48','#44434e','#55505a','#242936','#4b4257','#606775','#a6a6af','#53535f','#c1a9ba','#b1c6ba','#e0cfad','#8b9cb8','#cebbd6','#b6d7dc','#f8f5ed'])})
-]);
-export function ansiColourTheme(id='ansi'){const theme=ansiColourThemes.find(t=>t.id===id);if(!theme)throw Error('Known ANSI colour theme required');return theme;}
 const ESC='\x1b[';
 const at=(row,column=1)=>`${ESC}${row};${column}H`;
 const color=(fg,bg=0)=>`${ESC}${fg>7?90+fg-8:30+fg};${bg>7?100+bg-8:40+bg}m`;
@@ -90,7 +83,6 @@ function addressedCover(recipient,cover,bps,seed){
 }
 // Each character is one CP437-style serial cell, including shade/block art.
 // The glyphs are Unicode equivalents, not a painting masquerading as ANSI.
-export const ansiLineRates=Object.freeze([300,1200,2400,9600,14400,21100,56000,128000,1544000]);
 export function ansiLineLabel(bps){
  if(bps===128000)return '128K DSL';
  if(bps===1544000)return 'T1 1.544M';

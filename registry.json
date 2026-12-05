@@ -100,13 +100,13 @@
     },
     {
       "path": "ghostlink.html",
-      "bytes": 4238036,
-      "sha256": "20a7926bebbdfe2025c27a7ce95cf585d2a8286cd699baa60ad04d89a13a41f0"
+      "bytes": 4292031,
+      "sha256": "ad3ac23c14cb043e19307a7183a6ab8e59e22aad58dea3ec407b1aa8b681a6c0"
     },
     {
       "path": "index.html",
-      "bytes": 4238036,
-      "sha256": "20a7926bebbdfe2025c27a7ce95cf585d2a8286cd699baa60ad04d89a13a41f0"
+      "bytes": 4292031,
+      "sha256": "ad3ac23c14cb043e19307a7183a6ab8e59e22aad58dea3ec407b1aa8b681a6c0"
     },
     {
       "path": "media/bang-non-and-on.mp3",
@@ -130,8 +130,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 29503,
-      "sha256": "14bf6b3baf63895273b59ceb4dd23ec346bda7c63e9560f65b7398ef7671f42b"
+      "bytes": 29499,
+      "sha256": "06aa8914edac525d6753a6d1ed27b51034d9fe8c4e4748ac19ecac32de44379b"
     },
     {
       "path": "Runbook-2.29-Packed.md",
@@ -150,8 +150,8 @@
     },
     {
       "path": "studies/waters-of-time/ansi-animation.mjs",
-      "bytes": 26605,
-      "sha256": "86c078587ebd6c4d47be5edeb484fdf75186eb94a2fb99e017342bf6911dd27a"
+      "bytes": 27993,
+      "sha256": "f1a37e5ce8fd4a6906d9b833a38408146acbb6e08cc1e23a762ccb6b1935188c"
     },
     {
       "path": "studies/waters-of-time/ansi-creature-performance.mjs",
@@ -170,8 +170,8 @@
     },
     {
       "path": "studies/waters-of-time/ansi-fractal.mjs",
-      "bytes": 118034,
-      "sha256": "6a32cacdb7faadb40fc79a5eccd54bdffa916fe44296dcb30bd8256ad776da8e"
+      "bytes": 117708,
+      "sha256": "e5fbb25ae59a8c1bc5168d04a090199a31967619a1ca0e36ecda48be307d60bb"
     },
     {
       "path": "studies/waters-of-time/ansi-frik-bridge-ink.mjs",
@@ -191,7 +191,7 @@
     {
       "path": "studies/waters-of-time/ansi-frik-field-generated.mjs",
       "bytes": 102945,
-      "sha256": "439b8498a43719887d9201b06e7de599d10c4508ab13713c61f87f45193a43a0"
+      "sha256": "d6ba5a6872e8e5a69f8c72d4e2ad209623b5d171f17f708ba0c3efa7ed29755e"
     },
     {
       "path": "studies/waters-of-time/ansi-frik-frame-bench.mjs",
@@ -220,8 +220,8 @@
     },
     {
       "path": "studies/waters-of-time/ansi-frik-mind.mjs",
-      "bytes": 23235,
-      "sha256": "9624dbc63872d8f61cf56eb4299a4b6c046303ed0570ac5f09e76b53e2eabd37"
+      "bytes": 23580,
+      "sha256": "0aa2d5e98a4e5d791847abc909cbedb60babcb63c9e90238d0e817f05e0e35a9"
     },
     {
       "path": "studies/waters-of-time/ansi-frik-motion.mjs",
@@ -240,8 +240,8 @@
     },
     {
       "path": "studies/waters-of-time/ansi-mandel-field.mjs",
-      "bytes": 3007,
-      "sha256": "0d6ff799593c2d20efb6f4eeba788b0e055f14e87e4ec53489d1f5501ae115be"
+      "bytes": 3372,
+      "sha256": "df4b6054cbfeac6533d487818df7dd196326a4fa28510801cf37594f73091330"
     },
     {
       "path": "studies/waters-of-time/ansi-mirror.mjs",
@@ -250,8 +250,8 @@
     },
     {
       "path": "studies/waters-of-time/ansi-parallax.mjs",
-      "bytes": 7382,
-      "sha256": "58438f08ec86da45154e2ae28a5d3622eaf7ee3890492953574fda0309f63a19"
+      "bytes": 7932,
+      "sha256": "c06572d90f79b9af7aba6d4ed153caf2bd8b7a2e46b2356895edb62fbdee6048"
     },
     {
       "path": "studies/waters-of-time/ansi-review-camera.mjs",
@@ -265,8 +265,8 @@
     },
     {
       "path": "studies/waters-of-time/ansi-terminal.mjs",
-      "bytes": 42411,
-      "sha256": "b0e18e07136a61fdf418011bc38fa2eccee0748b53a6ec92ce12e1e7e0c03001"
+      "bytes": 41225,
+      "sha256": "eb9228454ab6b6d0310f517b860fcf0af445e6f2da29d350dfc53b202993c711"
     },
     {
       "path": "studies/waters-of-time/ansi-ui.mjs",
@@ -460,8 +460,8 @@
     },
     {
       "path": "studies/waters-of-time/modem.mjs",
-      "bytes": 4062,
-      "sha256": "cf2d0504510fdc6896cd77a05f5f0581f1345dc2cf972acb125495b6ece495e0"
+      "bytes": 4255,
+      "sha256": "b771716236648b7adec4d3d1a2c3cc756cbd40231bddc97c2760054465558f3d"
     },
     {
       "path": "studies/waters-of-time/music-data.mjs",
@@ -470,8 +470,8 @@
     },
     {
       "path": "studies/waters-of-time/native-response-host.mjs",
-      "bytes": 24032,
-      "sha256": "71b1fceb56d7fd1121636eb6a74757bef923558b16eac982f24814f977348347"
+      "bytes": 23992,
+      "sha256": "cbaed8b4b59223dfcb53674693e922dfd7f72275704cd20445f14376b0ef6fb2"
     },
     {
       "path": "studies/waters-of-time/reply-discoveries.mjs",
@@ -479,9 +479,19 @@
       "sha256": "f562cf4cb958530d8ced1098d7ee5348626b52ac5d9301327c53cf50ef0f4961"
     },
     {
-      "path": "studies/waters-of-time/subtitle-cues.mjs",
-      "bytes": 5372,
-      "sha256": "a83cf605cfcb272c54a870ba248e522c309c7478953daa9c24002769debb1b14"
+      "path": "studies/waters-of-time/story-log.mjs",
+      "bytes": 11554,
+      "sha256": "43ace2d646de4b461251bf1a7618058f69a334ccd8f65436268b4ccf7a52b756"
+    },
+    {
+      "path": "studies/waters-of-time/story-text.mjs",
+      "bytes": 1597,
+      "sha256": "1190d0c69b7b55121fa7e215280baa9e46ca67d094f7b751b7b6726a08bcca8a"
+    },
+    {
+      "path": "studies/waters-of-time/story-timeline.mjs",
+      "bytes": 14661,
+      "sha256": "0e1886ee205339d474b2645402c39ae26c2c1db9360d50e0a4490eff59a4fb16"
     },
     {
       "path": "studies/waters-of-time/vendor/ansi-ui/LICENSE.TXT",
@@ -502,6 +512,11 @@
       "path": "studies/waters-of-time/vendor/sdf-craft/texture-engine.mjs",
       "bytes": 59764,
       "sha256": "115d585061d4979d9eb9815fc1c9e91f950a26ae32bbf866e4da84091243c594"
+    },
+    {
+      "path": "studies/waters-of-time/voice-cues.mjs",
+      "bytes": 12505,
+      "sha256": "442b3392845ab20067eb1807e5c07da0b65b894a86d18dd59555fdda51b2ac59"
     },
     {
       "path": "surreal-the-door-that-remembers.html",
@@ -530,8 +545,8 @@
     },
     {
       "path": "Tools/ChromaticBBS/ansi-animation.mjs",
-      "bytes": 26605,
-      "sha256": "86c078587ebd6c4d47be5edeb484fdf75186eb94a2fb99e017342bf6911dd27a"
+      "bytes": 27993,
+      "sha256": "f1a37e5ce8fd4a6906d9b833a38408146acbb6e08cc1e23a762ccb6b1935188c"
     },
     {
       "path": "Tools/ChromaticBBS/ansi-animation.test.mjs",
@@ -545,8 +560,8 @@
     },
     {
       "path": "Tools/ChromaticBBS/ANSI-Craft.md",
-      "bytes": 75643,
-      "sha256": "465f190fd696cf92bdde608dfd6b8bb99f7c5103eb5805b7d972e0d95f55a6cc"
+      "bytes": 102287,
+      "sha256": "680dd83b0d6726f186078b5fee5ea171c5f62198dd8fa505fe3b7f62abf0a81f"
     },
     {
       "path": "Tools/ChromaticBBS/ansi-illustration.mjs",
@@ -605,8 +620,8 @@
     },
     {
       "path": "Tools/ChromaticBBS/ansi-terminal.mjs",
-      "bytes": 42411,
-      "sha256": "b0e18e07136a61fdf418011bc38fa2eccee0748b53a6ec92ce12e1e7e0c03001"
+      "bytes": 41225,
+      "sha256": "eb9228454ab6b6d0310f517b860fcf0af445e6f2da29d350dfc53b202993c711"
     },
     {
       "path": "Tools/ChromaticBBS/ansi-terminal.test.mjs",
@@ -740,8 +755,8 @@
     },
     {
       "path": "Tools/ChromaticBBS/build.py",
-      "bytes": 18775,
-      "sha256": "a892fa4fa3fb5f886b89a67953834501f5512f2d16e0a058d69b9fda2c214cd7"
+      "bytes": 19182,
+      "sha256": "f4ef31c5427798fa687848b6f43da5cdba92a3709d2ce0e1c3647393e646d8f6"
     },
     {
       "path": "Tools/ChromaticBBS/canon.mjs",
@@ -960,8 +975,8 @@
     },
     {
       "path": "Tools/ChromaticBBS/Framework.md",
-      "bytes": 69220,
-      "sha256": "6c1d9d8bd7a6b04ea3ee0fbba92a0535c66fa3e25b16c0f599260b229ab2d744"
+      "bytes": 69216,
+      "sha256": "da84dc3ec3eabf14c6c091154224d52175db52bc691de7580c0167ce55686618"
     },
     {
       "path": "Tools/ChromaticBBS/ghostlink-transport.mjs",
@@ -1240,8 +1255,8 @@
     },
     {
       "path": "Tools/ChromaticBBS/modem.mjs",
-      "bytes": 4062,
-      "sha256": "cf2d0504510fdc6896cd77a05f5f0581f1345dc2cf972acb125495b6ece495e0"
+      "bytes": 4255,
+      "sha256": "b771716236648b7adec4d3d1a2c3cc756cbd40231bddc97c2760054465558f3d"
     },
     {
       "path": "Tools/ChromaticBBS/moknon-cli.mjs",
@@ -1260,13 +1275,13 @@
     },
     {
       "path": "Tools/ChromaticBBS/Native-Response-Host.md",
-      "bytes": 16504,
-      "sha256": "40a9a90c634f83aa9b9262a5492a77d8df4079235ebbb335c40b77fe10874c98"
+      "bytes": 16500,
+      "sha256": "aea1fc201b8a6fcbc6f88cd3cf32e8c792c921801a0afdba81e21152d1fa6e54"
     },
     {
       "path": "Tools/ChromaticBBS/native-response-host.mjs",
-      "bytes": 24032,
-      "sha256": "71b1fceb56d7fd1121636eb6a74757bef923558b16eac982f24814f977348347"
+      "bytes": 23992,
+      "sha256": "cbaed8b4b59223dfcb53674693e922dfd7f72275704cd20445f14376b0ef6fb2"
     },
     {
       "path": "Tools/ChromaticBBS/native-response-host.test.mjs",
@@ -1370,8 +1385,8 @@
     },
     {
       "path": "Tools/ChromaticBBS/public-release.py",
-      "bytes": 12831,
-      "sha256": "a03967a3a1175b435e3b36360385ae1cea261b956ea1bed58384d2f6854da27d"
+      "bytes": 12878,
+      "sha256": "3c50c9c0f06458756594d3f72b24575190c72fd81f255dc207cb6e8a85a07e46"
     },
     {
       "path": "Tools/ChromaticBBS/recorded-voice.mjs",
@@ -1520,8 +1535,8 @@
     },
     {
       "path": "Tools/ChromaticBBS/signal-check.html",
-      "bytes": 2289324,
-      "sha256": "fed95ab49cd3684fc270fbc09c8f4902471621dfff6c64165332c3122c5bac58"
+      "bytes": 2292077,
+      "sha256": "805886ba552ee4f71cc4ec41a21342622abdc8e1d7e9c27b4e357928f4e0a8b9"
     },
     {
       "path": "Tools/ChromaticBBS/signal.test.mjs",
@@ -1579,6 +1594,26 @@
       "sha256": "7e45c2e56fbbae3450a1a7c329b65d4ecbb1b56451280568327561a0c4b1b247"
     },
     {
+      "path": "Tools/ChromaticBBS/story-log.mjs",
+      "bytes": 11554,
+      "sha256": "43ace2d646de4b461251bf1a7618058f69a334ccd8f65436268b4ccf7a52b756"
+    },
+    {
+      "path": "Tools/ChromaticBBS/story-log.test.mjs",
+      "bytes": 11901,
+      "sha256": "bd518dfdf4f97e8c6b0d723410861664fb5d5edfb89f8955f28f8c20f31a6d0f"
+    },
+    {
+      "path": "Tools/ChromaticBBS/story-text.mjs",
+      "bytes": 1597,
+      "sha256": "1190d0c69b7b55121fa7e215280baa9e46ca67d094f7b751b7b6726a08bcca8a"
+    },
+    {
+      "path": "Tools/ChromaticBBS/story-timeline.mjs",
+      "bytes": 14661,
+      "sha256": "0e1886ee205339d474b2645402c39ae26c2c1db9360d50e0a4490eff59a4fb16"
+    },
+    {
       "path": "Tools/ChromaticBBS/story.test.mjs",
       "bytes": 8059,
       "sha256": "6a97e91eb64001da887e58daa85004fcad5b7bb1b1b69bc898ca84007253b16f"
@@ -1594,16 +1629,6 @@
       "sha256": "c3852066587e77716c2b146d0abc5322344c45dff5ced4ff85f0f7f8243de0cc"
     },
     {
-      "path": "Tools/ChromaticBBS/subtitle-cues.mjs",
-      "bytes": 5372,
-      "sha256": "a83cf605cfcb272c54a870ba248e522c309c7478953daa9c24002769debb1b14"
-    },
-    {
-      "path": "Tools/ChromaticBBS/subtitle-cues.test.mjs",
-      "bytes": 6673,
-      "sha256": "74213ccd7c201b4ca7f8eaba61bdd7bdb0871348f5d417bc9c462a437f73f63b"
-    },
-    {
       "path": "Tools/ChromaticBBS/surface.html",
       "bytes": 22414,
       "sha256": "f3ad59591b724966e9ef2069ee4f3c89dde01b4c81a3708e6ef086c4d7c394ab"
@@ -1615,8 +1640,8 @@
     },
     {
       "path": "Tools/ChromaticBBS/Turn-Out-Of-Time.md",
-      "bytes": 43435,
-      "sha256": "fad653fa6277bd93d79fd460464041c787205b520f42d7e625a42fcaf49394c6"
+      "bytes": 43431,
+      "sha256": "8dcf2564ae53f40cd54d49d5318262e52e1830b2840ce50a583e98e63d7d817f"
     },
     {
       "path": "Tools/ChromaticBBS/turn-out-of-time.mjs",
@@ -1737,6 +1762,11 @@
       "path": "Tools/ChromaticBBS/vendor/sdf-craft/texture-engine.mjs",
       "bytes": 59764,
       "sha256": "115d585061d4979d9eb9815fc1c9e91f950a26ae32bbf866e4da84091243c594"
+    },
+    {
+      "path": "Tools/ChromaticBBS/voice-cues.mjs",
+      "bytes": 12505,
+      "sha256": "442b3392845ab20067eb1807e5c07da0b65b894a86d18dd59555fdda51b2ac59"
     },
     {
       "path": "Tools/ChromaticBBS/voice-data.mjs",

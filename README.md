@@ -422,7 +422,7 @@ The Surreal response retains the exact physical boot terminal canvas/parser
 in fullscreen. Ordinary pages show real ANSI art, diagrams, actions and
 source-attributed captures from the actual fractal renderer. Dialogue lives
 on the emerging SDF face with stable three-line phrase captions, not another
-paragraph panel. `subtitle-cues.mjs` retains original source offsets; words
+paragraph panel. `story-log.mjs` retains original source offsets; words
 change heard colour without sliding or reflowing the page.
 
 This is a warm first meeting with optional depth. The player can ask about

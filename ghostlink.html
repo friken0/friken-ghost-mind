@@ -2370,6 +2370,8 @@ return {musicTracks};
 })();
 carrierModules["modem.mjs"] = (() => {
 /* Exact PCM synthesis recovered from Masha 1, adapted only to module exports. */
+// The serial line speeds a caller can pick (render-settings.mjs Line speed), in bits a second.
+const ansiLineRates=Object.freeze([300,1200,2400,9600,14400,21100,56000,128000,1544000]);
 const TAU=Math.PI*2,duration=17.6;
 const modemStages=[
  [0,'OFF HOOK / LISTENING TO 1990'],[.75,'ATDT :: 1990-2026'],
@@ -2418,7 +2420,7 @@ function renderModem(rate){
 }
 const modemDuration=duration;
 
-return {modemStages,renderModem,modemDuration};
+return {ansiLineRates,modemStages,renderModem,modemDuration};
 })();
 carrierModules["audio.mjs"] = (() => {
 const {musicTracks} = carrierModules["music-data.mjs"];
@@ -2509,7 +2511,10 @@ function renderWeatherCue(kind,sampleRate){
   if(rain)samples[i]=(.045*(noise-mid)+.07*mid)*(.84+.16*Math.sin(t*Math.PI*2/duration));
   else if(thunder)samples[i]=(low*.72+mid*(near?.42:.12)*Math.exp(-8*t))*
    Math.min(1,t/.016)*Math.pow(1-t/duration,near?2.9:1.4);
-  else samples[i]=(low*.30+mid*(wet?.40:.16)+Math.sin(t*(wet?380:1160))*.028)*Math.min(1,t/.006)*Math.exp(-24*t);
+  else if(wet)samples[i]=(low*.30+mid*.40+Math.sin(t*380)*.028)*Math.min(1,t/.006)*Math.exp(-24*t);
+  // A boot on deck plating: a soft heel thud (low noise and a 90 Hz body), then a short muffled clank of the plate.
+  else samples[i]=(low*.42*Math.exp(-34*t)+Math.sin(2*Math.PI*92*t)*.05*Math.exp(-30*t)+
+   (Math.sin(2*Math.PI*431*t)+.6*Math.sin(2*Math.PI*697*t)+.25*Math.sin(2*Math.PI*1213*t))*.011*Math.exp(-48*Math.max(0,t-.012))*(t>.012?1:0))*Math.min(1,t/.003);
  }
  return samples;
 }
@@ -6802,6 +6807,16 @@ carrierModules["ansi-animation.mjs"] = (() => {
  * rendering loop or paragraph scan. Only registered/affected cells change. */
 // Classic ANSI colors and the full RGB222 palette used by ANSI++.
 const ansiPalette=Object.freeze(['#000000','#aa0000','#00aa00','#aa5500','#0000aa','#aa00aa','#00aaaa','#aaaaaa','#555555','#ff5555','#55ff55','#ffff55','#5555ff','#ff55ff','#55ffff','#ffffff']);
+// The board's ANSI themes (one for the whole game: render-settings.mjs Theme): each remaps the 16 inks; the native
+// world takes the same theme as a colour grade (ansi-ramps.mjs setRampTheme).
+const ansiColourThemes=Object.freeze([
+ Object.freeze({id:'ansi',label:'ANSI++',colours:ansiPalette}),
+ Object.freeze({id:'ice',label:'ICE',colours:Object.freeze(['#020810','#7e3359','#247e81','#8b7047','#153c71','#705a98','#368dba','#9daebe','#3c5369','#ff7fa3','#70e4ba','#ffe8a0','#749fff','#d6a7ff','#86f1ff','#f3fbff'])}),
+ Object.freeze({id:'ember',label:'EMBER',colours:Object.freeze(['#090401','#8d2921','#536727','#966021','#2e355c','#874254','#a97631','#c7aa83','#59463a','#ff7950','#b8c667','#ffd773','#9d96c0','#f5a099','#ffd49b','#fff5d8'])}),
+ Object.freeze({id:'phosphor',label:'PHOSPHOR',colours:Object.freeze(['#010703','#1c4c2a','#285f38','#3d7044','#143d27','#346b45','#4b8255','#81a982','#34573b','#a3d998','#94dd94','#c0edab','#63b98b','#b1dfb9','#91f0b3','#e1ffe0'])}),
+ Object.freeze({id:'noir',label:'NOIR',colours:Object.freeze(['#050509','#3e3a48','#44434e','#55505a','#242936','#4b4257','#606775','#a6a6af','#53535f','#c1a9ba','#b1c6ba','#e0cfad','#8b9cb8','#cebbd6','#b6d7dc','#f8f5ed'])})
+]);
+function ansiColourTheme(id='ansi'){const theme=ansiColourThemes.find(t=>t.id===id);if(!theme)throw Error('Known ANSI colour theme required');return theme;}
 const ansiColourModes=Object.freeze(['16','64','rgb']);
 const levels=['00','55','aa','ff'];
 const cube=levels.flatMap(r=>levels.flatMap(g=>levels.map(b=>'#'+r+g+b)));
@@ -7242,7 +7257,7 @@ function createAnsiLightPainter(doc){
  };
 }
 
-return {ansiPalette,ansiColourModes,ansiPalette64,ansiRGB,ansiColourResolver,ansiSGRColour,ansiEffects,createAnsiAnimator,ansiHueColour,drawAnsiCell,ansiCymaticCell,ansiDitherModes,ansiFlickerModes,ansiBloomShape,ansiInk,ansiDitherPixel,ansiFlicker,ansiLightPulse,ansiBloomWhiteCap,ansiBloomProfile,paintAnsiInkBands,ansiSurfaceLightState,paintAnsiSurfaceLight,ansiMaterialGlyphs,isAnsiRgb,packAnsiRgb,ansiRgbHex,ansiRgbWord,packAnsiGlyph,ansiInkGlyph,packAnsiInk,ansiIris,ansiPhosphor,ansiTrajectory,shadeAnsiWord,createAnsiLightPainter};
+return {ansiPalette,ansiColourThemes,ansiColourTheme,ansiColourModes,ansiPalette64,ansiRGB,ansiColourResolver,ansiSGRColour,ansiEffects,createAnsiAnimator,ansiHueColour,drawAnsiCell,ansiCymaticCell,ansiDitherModes,ansiFlickerModes,ansiBloomShape,ansiInk,ansiDitherPixel,ansiFlicker,ansiLightPulse,ansiBloomWhiteCap,ansiBloomProfile,paintAnsiInkBands,ansiSurfaceLightState,paintAnsiSurfaceLight,ansiMaterialGlyphs,isAnsiRgb,packAnsiRgb,ansiRgbHex,ansiRgbWord,packAnsiGlyph,ansiInkGlyph,packAnsiInk,ansiIris,ansiPhosphor,ansiTrajectory,shadeAnsiWord,createAnsiLightPainter};
 })();
 carrierModules["ansi-ui.mjs"] = (() => {
 /* Shared ANSI character compositor. DOM owns hit targets and accessibility;
@@ -7337,23 +7352,16 @@ return {ansiFontFamily,ansiFontData,ensureAnsiFont,intersectAnsiRects,ansiVisibl
 carrierModules["ansi-terminal.mjs"] = (() => {
 const {ensureAnsiFont,ansiFontFamily} = carrierModules["ansi-ui.mjs"];
 const {ansiScene,ansiSessionTheme} = carrierModules["ansi-scenes.mjs"];
-const {ansiColourModes,ansiColourResolver,ansiPalette: sharedAnsiPalette,ansiRGB,ansiBloomProfile,ansiLightPulse,ansiHueColour,ansiInk,createAnsiAnimator,createAnsiLightPainter,ansiCymaticCell,drawAnsiCell} = carrierModules["ansi-animation.mjs"];
-const {modemStages,modemDuration} = carrierModules["modem.mjs"];
+const {ansiColourModes,ansiColourResolver,ansiPalette: sharedAnsiPalette,ansiRGB,ansiBloomProfile,ansiLightPulse,ansiHueColour,ansiInk,createAnsiAnimator,createAnsiLightPainter,ansiCymaticCell,drawAnsiCell,ansiColourThemes,ansiColourTheme} = carrierModules["ansi-animation.mjs"];
+const {modemStages,modemDuration,ansiLineRates} = carrierModules["modem.mjs"];
 const ansiPalette=sharedAnsiPalette;
+
 /* An actual bounded 80-column ANSI terminal, streamed at serial 8N1 speed.
  * The connection is theatre, not a claim of remote traffic. No raster art,
  * second animation clock, network input or terminal escape execution. */
 const ansiGeometry=Object.freeze({columns:80,rows:25,cellWidth:16,cellHeight:32,bps:2400,bitsPerByte:10});
 // A palette changes display inks only. ANSI indices, source cells, serial
 // progress, animation tracks and hit regions remain exactly the same.
-const ansiColourThemes=Object.freeze([
- Object.freeze({id:'ansi',label:'ANSI++',colours:ansiPalette}),
- Object.freeze({id:'ice',label:'ICE',colours:Object.freeze(['#020810','#7e3359','#247e81','#8b7047','#153c71','#705a98','#368dba','#9daebe','#3c5369','#ff7fa3','#70e4ba','#ffe8a0','#749fff','#d6a7ff','#86f1ff','#f3fbff'])}),
- Object.freeze({id:'ember',label:'EMBER',colours:Object.freeze(['#090401','#8d2921','#536727','#966021','#2e355c','#874254','#a97631','#c7aa83','#59463a','#ff7950','#b8c667','#ffd773','#9d96c0','#f5a099','#ffd49b','#fff5d8'])}),
- Object.freeze({id:'phosphor',label:'PHOSPHOR',colours:Object.freeze(['#010703','#1c4c2a','#285f38','#3d7044','#143d27','#346b45','#4b8255','#81a982','#34573b','#a3d998','#94dd94','#c0edab','#63b98b','#b1dfb9','#91f0b3','#e1ffe0'])}),
- Object.freeze({id:'noir',label:'NOIR',colours:Object.freeze(['#050509','#3e3a48','#44434e','#55505a','#242936','#4b4257','#606775','#a6a6af','#53535f','#c1a9ba','#b1c6ba','#e0cfad','#8b9cb8','#cebbd6','#b6d7dc','#f8f5ed'])})
-]);
-function ansiColourTheme(id='ansi'){const theme=ansiColourThemes.find(t=>t.id===id);if(!theme)throw Error('Known ANSI colour theme required');return theme;}
 const ESC='\x1b[';
 const at=(row,column=1)=>`${ESC}${row};${column}H`;
 const color=(fg,bg=0)=>`${ESC}${fg>7?90+fg-8:30+fg};${bg>7?100+bg-8:40+bg}m`;
@@ -7427,7 +7435,6 @@ function addressedCover(recipient,cover,bps,seed){
 }
 // Each character is one CP437-style serial cell, including shade/block art.
 // The glyphs are Unicode equivalents, not a painting masquerading as ANSI.
-const ansiLineRates=Object.freeze([300,1200,2400,9600,14400,21100,56000,128000,1544000]);
 function ansiLineLabel(bps){
  if(bps===128000)return '128K DSL';
  if(bps===1544000)return 'T1 1.544M';
@@ -7765,7 +7772,9 @@ function boardTerminalPage({columns:C,rows:R},focus){
     width=Math.min(width,C-c);
     if(r<1||r>R||c<1||width<1)return r;
     const keycap = {Enter:'↵',Escape:'ESC',Backspace:'←',' ':'SPACE',ArrowLeft:'←',ArrowRight:'→',ArrowUp:'↑',ArrowDown:'↓',PageUp:'↑',PageDown:'↓'}[key] || key;
-    const lines = wrapTerminalText('['+keycap.toUpperCase()+'] '+title,width).slice(0,R-r+1);
+    // A label too long for its width wraps at a word under itself (hanging past the keycap), never under the [K].
+    const cap='['+keycap.toUpperCase()+'] ',hang=[...cap].length<width-8?[...cap].length:0;
+    const lines = (hang?wrapTerminalText(title,width-hang).map((line,i)=>(i?' '.repeat(hang):cap)+line):wrapTerminalText(cap+title,width)).slice(0,R-r+1);
     const bg = focus === id ? 4 : 0;
     lines.forEach((line,i) => put(r+i,c,line.padEnd(width),disabled?8:primary?11:fg,bg,width));
     hotspots.push({id,row:r,column:c,width,height:lines.length,key,ariaLabel:label,disabled});
@@ -7778,10 +7787,35 @@ function boardTerminalPage({columns:C,rows:R},focus){
     }
     return r+lines.length;
   }
-  return {cells,hotspots,fields,tracks,inkStyles,ink,put,prose,box,rule,action};
+  // A set of choices laid out the One UI way (ansi-panel.mjs options): every choice whole on one row,
+  // [K] keycap then label, a two-cell gutter between columns, as many columns as the widest choice
+  // allows (one per row when only one fits). items: [id, key, title, opts?]. Returns the next row.
+  function menu(r,c,width,items,{columns=Infinity}={}) {
+    const caps={Enter:'↵',Escape:'ESC',Backspace:'←',' ':'SPACE',ArrowLeft:'←',ArrowRight:'→',ArrowUp:'↑',ArrowDown:'↓',PageUp:'↑',PageDown:'↓'};
+    const len=([,key,title])=>[...('['+(caps[key]||key)+'] '+title)].length, need=Math.max(1,...items.map(len));
+    const cols=Math.max(1,Math.min(columns,items.length,Math.floor((width+2)/(need+2)))), cw=cols===1?width:need;
+    let row=r;
+    for(let i=0;i<items.length;i+=cols){
+      let next=row+1;
+      items.slice(i,i+cols).forEach(([id,key,title,opts],j)=>{next=Math.max(next,action(id,row,c+j*(cw+2),cw,key,title,opts));});
+      row=next;
+    }
+    return row;
+  }
+  // A one-line input the One UI way: a row like a panel option (lit and marked ▶ while it has focus), its label, then
+  // a dim slot of underscores the typed text sits on (the caller types into the host's field over the slot: its caret
+  // is the cursor). Returns the next row.
+  function input(id,r,c,width,label,{maxLength=24,secret=false,value=''}={}) {
+    const on=focus===id,lead=(on?'▶ ':'  ')+label+' ',lw=[...lead].length,fw=Math.max(4,Math.min(maxLength+1,width-lw));
+    put(r,c,lead,on?15:14,on?4:0,lw);
+    put(r,c+lw,'_'.repeat(fw),on?11:8,0,fw);
+    fields.push({id,row:r,column:c+lw,width:fw,height:1,ariaLabel:label,maxLength,secret,value,inline:true});
+    return r+1;
+  }
+  return {cells,hotspots,fields,tracks,inkStyles,ink,put,prose,box,rule,action,menu,input};
 }
 
-return {ansiPalette,ansiGeometry,ansiColourThemes,ansiColourTheme,createAnsiBuffer,ansiLineRates,ansiLineLabel,ansiConnectLabel,connectionAnsi,bootCommand,bootCommandCps,terminalConnectionStages,promptAnsi,terminalHotspots,dialerAnsi,heldAnsi,ansiSerialFrame,paintGlyph,bootAnsiCellRole,bootAnsiRail,mountAnsiTerminal,clipTerminalText,wrapTerminalText,boardTerminalGrid,boardTerminalPage};
+return {ansiPalette,ansiGeometry,createAnsiBuffer,ansiLineLabel,ansiConnectLabel,connectionAnsi,bootCommand,bootCommandCps,terminalConnectionStages,promptAnsi,terminalHotspots,dialerAnsi,heldAnsi,ansiSerialFrame,paintGlyph,bootAnsiCellRole,bootAnsiRail,mountAnsiTerminal,clipTerminalText,wrapTerminalText,boardTerminalGrid,boardTerminalPage,ansiColourThemes,ansiColourTheme,ansiLineRates};
 })();
 carrierModules["ansi-depth.mjs"] = (() => {
 /** Optional depth metadata for retained ANSI foregrounds.
@@ -9914,25 +9948,14 @@ function captainTopInk(x,y,pass,{stride=0,direction=1}={}){
  if(boot<1)return pass>4&&hatch(x,.055,.013)?7:6;
  return -1;
 }
-const frameWidths=[1,.88,1.16],frameHeights=[1,1.09,.94];
-const visorInks=[[11,3,1],[14,6,4],[13,5,1],[10,2,8]];
-const uniformInks=[[12,4,14],[9,1,11],[10,2,14],[13,5,15],[7,8,11]];
-function captainSuitInk(x,y,pass,pose,appearance={},kit={},side=true){
- const frame=appearance.frame??0;
- const u=x/frameWidths[frame],v=y/frameHeights[frame];
- const ink=(side?captainInk:captainTopInk)(u,v,pass,pose);
+// The courier deck captain (a plain canvas plate, not a cast body yet): his suit inks, a kit's armour and suit tint over them.
+function captainSuitInk(x,y,pass,pose,kit={},side=true){
+ const ink=(side?captainInk:captainTopInk)(x,y,pass,pose);
  if(ink<0)return ink;
- const visor=side?v<-.265&&u*(pose.direction??1)>.004:v>-.23&&v<.23&&u*(pose.direction??1)>.18;
- if(visor){
-  const tint=visorInks[appearance.visor??0];
-  if(ink===11)return tint[0];
-  if(ink===3)return tint[1];
-  if(ink===1)return tint[2];
- }
- const uniform=uniformInks[appearance.uniform??0];
- if(ink===12)return kit.armor?.ink??uniform[0];
- if(ink===4)return uniform[1];
- if(ink===14)return uniform[2];
+ // The visor's glass keeps its own inks: a suit tint never recolours it.
+ const visor=side?y<-.265&&x*(pose.direction??1)>.004:y>-.23&&y<.23&&x*(pose.direction??1)>.18;
+ if(visor&&(ink===11||ink===3||ink===1))return ink;
+ if(ink===12)return kit.armor?.ink??ink;
  return ink===3&&kit.suit?kit.suit.ink:ink;
 }
 const bridgePanels=Object.freeze([
@@ -10031,7 +10054,7 @@ function paintCourierCrew(ctx,palette,item,ship,pass,time,age,held,bounds){
  const density=Math.min(64,Math.max(12,ship.px/5));
  const shield=item.kit?.shield;
  for(let sy=-.73;sy<.73;sy+=1/density)for(let sx=-.60;sx<.60;sx+=1/density){
-  const ink=captainSuitInk(sx,sy,pass,pose,item.appearance,item.kit,item.turn);
+  const ink=captainSuitInk(sx,sy,pass,pose,item.kit,item.turn);
   if(ink>=0){
    ctx.fillStyle=palette[ink];
    ctx.fillRect(x+sx,y+sy+bob,1.05/density,1.05/density);
@@ -10119,7 +10142,7 @@ function courierPlate(mode,aspect,{zoom=1,pilot,side=false}={}){
   }
   const x=view.x+(u-.5)*view.width,y=view.y+(v-.5)*view.height;
   if(mode==='captain'){
-   const suit=captainSuitInk(x-pilot.x,y-pilot.y,pass,pilot,undefined,undefined,side);
+   const suit=captainSuitInk(x-pilot.x,y-pilot.y,pass,pilot,undefined,side);
    if(suit>=0)return suit;
    if(ellipse(x,y,pilot.x,pilot.y+.52,.43,.28)<1)return packAnsiInk(8,8);
   }
@@ -13427,59 +13450,683 @@ function mountMindAdventure(root,{visit,navigate,read,answer,roll,finish,battle,
 
 return {tourRooms,mindProgress,causalDemo,causalAttributes,mountMindAdventure};
 })();
-carrierModules["subtitle-cues.mjs"] = (() => {
-/* Fixed subtitle pages, compiled once from original UTF-16 speech offsets.
- * The caller supplies actual playback progress; this module owns no clock,
- * playback estimate, renderer or automatic advance. */
-const abbreviations=new Set(['mr.','mrs.','ms.','dr.','prof.','sr.','jr.','st.','vs.','etc.','e.g.','i.e.','a.m.','p.m.']);
-const safeGlyph=char=>/[\x00-\x1f\x7f]/.test(char)?' ':char;
+carrierModules["story-text.mjs"] = (() => {
+// Text segmentation is shared by the story timeline and streamed reply log.
+const ABBR = new Set(['mr.', 'mrs.', 'ms.', 'dr.', 'prof.', 'sr.', 'jr.', 'st.', 'vs.', 'etc.', 'e.g.', 'i.e.', 'a.m.', 'p.m.']);
+
+// Sentence ranges of a text: ends at . ! ? … (closing quotes and brackets kept
+// with it), not after an abbreviation or an initial; a blank line also ends one.
+function sentenceRanges(text) {
+  const ranges = [];
+  let start = 0, tokenStart = 0;
+  const flush = end => { if (/\S/.test(text.slice(start, end))) ranges.push({start, end}); start = end; };
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (/\s/.test(ch)) tokenStart = i + 1;
+    if (ch === '\n') {
+      const gap = /^\n[\t \r]*\n\s*/.exec(text.slice(i));
+      if (gap) { flush(i); i += gap[0].length - 1; start = i + 1; tokenStart = start; }
+      continue;
+    }
+    if (!/[.!?…]/.test(ch)) continue;
+    let end = i + 1;
+    while (end < text.length && /[.!?…"'”’\])}]/.test(text[end])) end++;
+    if (end < text.length && !/\s/.test(text[end])) continue;
+    if (ch === '.') {
+      const token = text.slice(tokenStart, i + 1).replace(/^[“"'([{]+/, '').toLowerCase();
+      if (ABBR.has(token) || /^(?:[a-z]\.){2,}$/.test(token) || /^[a-z]\.$/.test(token)) continue;
+    }
+    flush(end); i = end - 1;
+  }
+  flush(text.length);
+  // Leading spaces belong to no sentence: trim each range to its words.
+  return ranges.map(r => { let a = r.start, b = r.end; while (a < b && /\s/.test(text[a])) a++; while (b > a && /\s/.test(text[b - 1])) b--; return {start: a, end: b}; });
+}
+
+
+return {sentenceRanges};
+})();
+carrierModules["voice-cues.mjs"] = (() => {
+// Voice acting cues: the small markup a spoken line is written in, and the
+// cast that performs it. Kokoro-82M (the only TTS engine here) takes plain
+// text, one voice and one speed per call: no SSML, no style tags, no pitch,
+// no pauses beyond its own punctuation. Everything else is stitched:
+// compileCues() turns a line into phrases and timed silences, and the
+// renderer (render-call-voice.mjs) synthesizes each phrase with its own
+// voice/speed/phonemes, then pitches, stretches, levels and joins them.
+// See Voice-Acting.md for the full syntax and the engine's real limits.
+//
+//   [huh?!~~] <pause 400> {spooked} A ghostly cursor... I must be *dream'n*.
+//
+//   <400> or <pause 400>   silence, ms (scaled by the profile's pause)
+//   <beat>                 a short beat (220 ms)
+//   ...  (mid-line)        trailing phrase + an ellipsis pause (380 ms)
+//   [huh?!]                a non-verbal / interjection as its own utterance;
+//                          a NONVERBALS name uses its phonemes, any other
+//                          text is said as written: [Oh.] [Whoa!]
+//   word~  [huh~~~]        drawn out: each ~ stretches that phrase 30%
+//   *word*                 emphasis: its own phrase, a touch slower, up a
+//                          semitone, +3 dB
+//   [word](/ˈIPA/)         say this word with these phonemes
+//   {sleepy} {rate=.8 pitch=-2 gain=-3 whisper}
+//                          delivery from here on (until the next {...});
+//                          {} returns to the speaker's defaults
+//
+// Plain text is valid markup. A line's caption is cueCaption(say): the
+// words, the interjections as written, none of the stage directions.
+
+// Who speaks how. voice: Kokoro voice id; rate: Kokoro speed; pitch:
+// semitones (formant-preserving shift after synthesis); pause: scales every
+// timed pause. A line's `who` (or role/label) picks its profile.
+const VOICE_PROFILES = Object.freeze({
+  ghost: Object.freeze({voice: 'am_michael', rate: .94, pitch: 0, pause: 1}),
+  else: Object.freeze({voice: 'af_heart', rate: .98, pitch: 0, pause: .9}),
+  friken: Object.freeze({voice: 'am_puck', rate: .96, pitch: .7, pause: 1.15}), // Friken.Prime at fifteen: young, half asleep
+  captain: Object.freeze({voice: 'bm_george', rate: .95, pitch: 0, pause: 1}),
+  alien: Object.freeze({voice: 'bm_lewis', rate: .86, pitch: -4, pause: 1.25}),
+});
+function profileFor(line) {
+  const who = String(line.who ?? line.role ?? line.label ?? 'ghost').toLowerCase();
+  const key = /^else/.test(who) ? 'else' : /^friken\.prime|^friken$/.test(who) ? 'friken' : VOICE_PROFILES[who] ? who : 'ghost';
+  const base = VOICE_PROFILES[key];
+  return {...base, name: key, voice: line.voice ?? base.voice, rate: line.speed ?? base.rate};
+}
+
+// Moods: deltas on the speaker's delivery. rate multiplies, pitch adds
+// semitones, gain adds dB, pause multiplies the pauses that follow.
+const MOODS = Object.freeze({
+  sleepy: {rate: .86, pitch: -.6, gain: -2, pause: 1.3},
+  excited: {rate: 1.08, pitch: 1.2, gain: 1.5, pause: .8},
+  spooked: {rate: .9, pitch: .8, gain: -1, pause: 1.2},
+  deadpan: {rate: .96, pitch: -.5, gain: -1, pause: 1.1},
+  warm: {rate: .93, pitch: -.3, gain: 0, pause: 1.1},
+  smug: {rate: .95, pitch: -.4, gain: .5, pause: 1.15},
+  aside: {rate: 1.04, pitch: -.5, gain: -4, pause: .9},
+  urgent: {rate: 1.1, pitch: .6, gain: 1.5, pause: .7},
+  whisper: {rate: .9, pitch: 0, gain: -6, pause: 1.2, whisper: true},
+});
+
+// Interjections Kokoro mangles from spelling (it reads "Huh?!" as "Hi",
+// "Hmm." as "Hummed"): each gets phonemes, a delivery and a caption.
+const NONVERBALS = Object.freeze({
+  huh: {ipa: 'hˈʌ', caption: 'Huh'},
+  hm: {ipa: 'hˈʌm', caption: 'Hm', rate: .9},
+  hmm: {ipa: 'hˈʌmː', caption: 'Hmm', rate: .85},
+  mm: {ipa: 'ˈʌmː', caption: 'Mm', rate: .85, gain: -2},
+  uh: {ipa: 'ˈʌː', caption: 'Uh'},
+  oh: {ipa: 'ˈoʊ', caption: 'Oh'},
+  ah: {ipa: 'ˈɑː', caption: 'Ah'},
+  heh: {ipa: 'hˈɛh', caption: 'Heh', gain: -2},
+  ha: {ipa: 'hˈɑː', caption: 'Ha'},
+  laugh: {ipa: 'hˈɑː hɑː hɑː', caption: '*laughs*', rate: 1.05},
+  sigh: {ipa: 'hˈɑːː', caption: '*sigh*', rate: .78, gain: -6, whisper: true},
+  gasp: {ipa: 'hˈæʔ', caption: '*gasp*', rate: 1.1, gain: -1},
+  yawn: {ipa: 'ˈɑːːm', caption: '*yawn*', rate: .72, gain: -3},
+  ugh: {ipa: 'ˈʌɡ', caption: 'Ugh'},
+  whoa: {ipa: 'wˈoʊ', caption: 'Whoa'},
+});
+
+// Names espeak gets wrong ("Friken" comes out "Fry-ken"). Whole words,
+// case-insensitive; possessive 's keeps the override.
+const LEXICON = Object.freeze({
+  friken: 'fɹˈɪkən',
+  friktal: 'fɹˈɪktəl',
+  stardiver: 'stˈɑːɹdˌaɪvɚ',
+  ghostlink: 'ɡˈoʊstlˌɪŋk',
+  moknon: 'mˈɑːknɑːn',
+});
+
+const PAUSE = Object.freeze({beat: 220, ellipsis: 380, join: 40, emphasis: 30, lead: 150, tail: 300});
+
+const DIRECTIVE_KEYS = new Set(['rate', 'pitch', 'gain', 'pause', 'stretch']);
+function directive(body, at) {
+  const out = {};
+  for (const item of body.trim().split(/\s+/).filter(Boolean)) {
+    const kv = /^([a-z]+)=(-?\d*\.?\d+)$/.exec(item);
+    if (kv) { if (!DIRECTIVE_KEYS.has(kv[1])) throw Error('Unknown cue setting ' + kv[1] + ' at ' + at); out[kv[1]] = Number(kv[2]); continue; }
+    if (item === 'whisper') { Object.assign(out, MOODS.whisper); continue; }
+    if (!MOODS[item]) throw Error('Unknown mood {' + item + '} at ' + at);
+    Object.assign(out, MOODS[item]);
+  }
+  return out;
+}
+
+// Split plain text into word/IPA parts: [word](/ipa/) and LEXICON names.
+// An IPA part keeps the written word it stands for (captions, read-along).
+function partsOf(text) {
+  const parts = [], push = (value, ipa) => { const last = parts.at(-1); if (ipa === undefined && last?.text !== undefined) last.text += value; else parts.push(ipa === undefined ? {text: value} : {ipa, word: value}); };
+  text = text.replace(/(?<=[a-z])\.(?=[A-Z])/g, ' '); // Friken.Ghost is said as two words
+  const re = /\[([^\]]+)\]\(\/([^/]+)\/\)|([A-Za-z]+)('s)?/g;
+  let last = 0;
+  for (const m of text.matchAll(re)) {
+    push(text.slice(last, m.index)); last = m.index + m[0].length;
+    if (m[1]) { push(m[1], m[2]); continue; }
+    const key = m[3].toLowerCase();
+    if (LEXICON[key]) push(m[0], LEXICON[key] + (m[4] ? 'z' : ''));
+    else push(m[0]);
+  }
+  push(text.slice(last));
+  return parts.filter(p => p.ipa || p.text);
+}
+// Kokoro speaks at most ~510 phoneme tokens per call. A phrase longer than
+// MAX_PHRASE characters splits at its last sentence (else clause, else word)
+// boundary inside the limit; the pieces join at PAUSE.join, like sentences.
+const MAX_PHRASE = 200;
+function bounded(text) {
+  const out = [];
+  while (text.length > MAX_PHRASE) {
+    const head = text.slice(0, MAX_PHRASE), cut = [/.*[.!?…]["”’)]?(?=\s)/s, /.*[,;:—](?=\s)/s, /.*(?=\s)/s].map(re => re.exec(head)?.[0].length).find(n => n > 20) ?? MAX_PHRASE;
+    out.push(text.slice(0, cut).trim()); text = text.slice(cut).trim();
+  }
+  return [...out, text];
+}
+// An interjection standing as its own sentence in plain text ("Huh?! A
+// cursor.") is performed as one: [huh?!]. Kokoro reads a spelled "Huh?!"
+// as "Hi". Inside a sentence ("Oh good") it stays a word.
+const INTERJECTION = new RegExp('(?<=^|[.!?…]["”’)]?\\s+)(' + ['huh', 'hmm', 'hm', 'mm', 'uh', 'oh', 'ah', 'heh', 'ugh', 'whoa'].join('|') + ')([.!?]+)(?=\\s|$)', 'gi');
+
+// say -> {caption, segments}. segments: {type: 'pause', ms} or
+// {type: 'speech', parts: [{text} | {ipa, word}], said, rate, pitch, gain, stretch, whisper}.
+// rate: the delivered speaking rate; pitch semitones; gain dB; said: the
+// phrase's words as captioned. voice-master's phraseSpeed/realizePhrase turn
+// rate, stretch and pitch into a Kokoro speed and PCM; every path uses them.
+function compileCues(say, profile = VOICE_PROFILES.ghost) {
+  if (typeof say !== 'string' || !say.trim()) throw Error('A spoken line needs words');
+  const caption = cueCaption(say);
+  say = say.replace(INTERJECTION, '[$1$2]');
+  const segments = [];
+  let mood = {};
+  const deliver = (extra = {}) => {
+    const rate = profile.rate * (mood.rate ?? 1) * (extra.rate ?? 1);
+    return {rate: +rate.toFixed(3), pitch: +((profile.pitch ?? 0) + (mood.pitch ?? 0) + (extra.pitch ?? 0)).toFixed(2), gain: +((mood.gain ?? 0) + (extra.gain ?? 0)).toFixed(2), stretch: +((mood.stretch ?? 1) * (extra.stretch ?? 1)).toFixed(3), whisper: !!(mood.whisper || extra.whisper)};
+  };
+  const pauseScale = () => (profile.pause ?? 1) * (mood.pause ?? 1);
+  const pause = ms => {
+    const last = segments.at(-1);
+    if (!last) return; // a line never opens on silence; the renderer owns the lead-in
+    if (last.type === 'pause') last.ms = Math.max(last.ms, ms); else segments.push({type: 'pause', ms: Math.round(ms)});
+  };
+  const saidOf = parts => parts.map(p => p.text ?? p.word).join('').replace(/\s+/g, ' ').trim();
+  const speech = (parts, extra) => {
+    if (!parts.some(p => p.ipa || /[A-Za-z0-9]/.test(p.text))) return;
+    if (segments.at(-1)?.type === 'speech') segments.push({type: 'pause', ms: extra?.join ?? PAUSE.join});
+    const {join, ...rest} = extra ?? {};
+    segments.push({type: 'speech', parts, said: saidOf(parts), ...deliver(rest)});
+  };
+  const words = (str, extra) => { for (const piece of bounded(str.trim())) speech(partsOf(piece), extra); };
+  // Plain text between cues: ellipses, *emphasis* and word~ split it.
+  const text = chunk => {
+    const re = /\*([^*]+)\*|((?:\[[^\]]+\]\(\/[^/]+\/\)|[^\s~*])+)(~+)|(\.\.\.|…)(?=\s+\S)/g;
+    let last = 0;
+    for (const m of chunk.matchAll(re)) {
+      const before = chunk.slice(last, m.index); last = m.index + m[0].length;
+      if (m[4]) { words(before + m[4]); pause(PAUSE.ellipsis * pauseScale()); continue; }
+      words(before);
+      if (m[1]) speech(partsOf(m[1].trim()), {rate: .9, pitch: 1, gain: 3, join: PAUSE.emphasis});
+      else speech(partsOf(m[2]), {stretch: 1 + .3 * m[3].length, join: PAUSE.emphasis});
+    }
+    // Punctuation the split left behind ("dream'n*." -> ".") belongs to the phrase before it.
+    const rest = chunk.slice(last);
+    if (!/[A-Za-z0-9]/.test(rest)) { const prev = segments.at(-1); if (prev?.type === 'speech' && rest.trim()) { prev.parts.push({text: rest.trim()}); prev.said = saidOf(prev.parts); } }
+    else words(rest);
+  };
+  const re = /<\s*(?:pause\s+)?(\d+)\s*>|<\s*beat\s*>|\{([^}]*)\}|\[([^\]]+)\](?!\(\/)/g;
+  let last = 0;
+  for (const m of say.matchAll(re)) {
+    const before = say.slice(last, m.index); last = m.index + m[0].length;
+    text(before);
+    if (m[1] !== undefined) pause(Number(m[1]) * pauseScale());
+    else if (m[0].includes('beat')) pause(PAUSE.beat * pauseScale());
+    else if (m[2] !== undefined) mood = directive(m[2], m.index);
+    else {
+      const nv = /^([A-Za-z' ]+?)([?!.,]*)(~*)$/.exec(m[3].trim());
+      if (!nv) throw Error('Unreadable interjection [' + m[3] + ']');
+      const [, word, punct, tilde] = nv, known = NONVERBALS[word.toLowerCase()];
+      const stretch = 1 + .3 * tilde.length;
+      if (known) speech([{ipa: known.ipa + (punct || '.'), word: known.caption + (known.caption.startsWith('*') ? '' : punct)}], {rate: known.rate ?? 1, gain: known.gain ?? 0, whisper: known.whisper, stretch});
+      else speech(partsOf(word + (punct || '.')), {stretch});
+    }
+  }
+  text(say.slice(last));
+  if (segments.at(-1)?.type === 'pause') segments.pop();
+  if (!segments.length) throw Error('Nothing to say in ' + JSON.stringify(say));
+  return {caption, segments};
+}
+
+// The words a listener reads: no pauses, moods or phoneme spellings.
+function cueCaption(say) {
+  return say
+    .replace(/<\s*(?:pause\s+)?\d+\s*>|<\s*beat\s*>|\{[^}]*\}/g, ' ')
+    .replace(/\[([^\]]+)\]\(\/[^/]+\/\)/g, '$1').replace(/\*([^*]+)\*/g, '$1').replace(/~+/g, '')
+    .replace(/\[([^\]]+)\]/g, (_, inner) => {
+      const nv = /^([A-Za-z' ]+?)([?!.,]*)$/.exec(inner.trim()), known = nv && NONVERBALS[nv[1].toLowerCase()];
+      return ' ' + (known ? known.caption + (known.caption.startsWith('*') ? '' : nv[2]) : inner.trim()) + ' ';
+    })
+    .replace(/\s+([,.!?;:])/g, '$1').replace(/\s+/g, ' ').trim();
+}
+
+// A spoken line: who says it, its clip, its cue script and its caption.
+// Authors write `say`; `text` (what every caption and pacing reader uses)
+// is derived from it, so the two never drift.
+const cued = line => ({...line, text: cueCaption(line.say)});
+const spoken = (who, file, say, extra = {}) => cued({who, file, say, ...extra});
+
+return {VOICE_PROFILES,profileFor,MOODS,NONVERBALS,LEXICON,PAUSE,MAX_PHRASE,compileCues,cueCaption,cued,spoken};
+})();
+carrierModules["story-timeline.mjs"] = (() => {
+// The story timeline, pure: a story is a list of BEATS on one clock, story
+// time T. Everything a story shows is a function of T, so pause is rate 0,
+// rewind is a smaller T and a scrub is moving T (story-transport.mjs).
+//
+// A beat: {id?, who, label?, to?, say? (voice-cues markup) | text, take?,
+//   type? (typing seconds) | cps?, pre? (characters shown at once), hold?,
+//   dur?, clip? (seconds of its acted take), marks? ([{t0, t1}] per sentence,
+//   inside the clip), scene? (plain data), cues? ([{at | 'text:<off>', kind,
+//   id, once?}]), snap?: 'shot', gate?, choices?, retell?, sets?, unsets?,
+//   when?, log?: 'box' | 'strip' | 'screen' | 'quiet', unit?: 'line'}
+// text is derived from say (cueCaption), never authored twice.
+//
+// Each beat splits into reading UNITS (sentences; one per line on a tape),
+// the grain of every seek: step, rewind and scrub land on a unit start, and
+// the voice replays from that sentence. A unit: {beat, i, text, srcStart,
+// srcEnd, t0, s1 (its speech ends), t1, who, label, log}.
+//
+// Durations: an acted clip holds its seconds plus .7 (the room's rule); typed
+// text holds its typing plus hold; text-paced holds textSeconds(text).
+//
+//   compileStory(spec, {path, telling, facts}) -> story
+//   storyAt(story, T)  unitAt(story, T)  spokenChars(story, unit, T)
+//   lineBack / lineForward / snapToUnit (story, T) -> T
+//   sceneAt(story, T)  crossedCues(story, from, to, {skim})
+//   withBeat(story, index, patch) -> story (same {index, local} for any T)
+//   lineStory(id, lines, opts)  say(who, text, opts)
+//   talkStory({id, title, name, lines})  talkAt(frame)   a station conversation (below)
+
+const {cueCaption,compileCues} = carrierModules["voice-cues.mjs"];
+const {sentenceRanges} = carrierModules["story-text.mjs"];
+const CLIP_TAIL = .7;
+const textSeconds = text => Math.max(2.8, String(text).split(/\s+/).length / 2.6 + 1);
+const MODES = new Set(['dialogue', 'tape', 'film']);
+const LOGS = new Set(['box', 'strip', 'screen', 'quiet']);
+// Characters a second: how a pause weighs against words when a line is paced.
+const CPS_EQ = 14;
+
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+
+// Where a beat's sentences fall in its time: weighted by their characters,
+// plus the cue script's pauses inside each one.
+function weights(beat, ranges) {
+  const w = ranges.map(r => Math.max(1, r.end - r.start));
+  if (!beat.say) return w;
+  let c = 0;
+  for (const seg of compileCues(beat.say).segments) {
+    if (seg.type === 'speech') { c += seg.said.length + 1; continue; }
+    const at = ranges.findIndex(r => c <= r.end + 1);
+    w[at < 0 ? w.length - 1 : at] += seg.ms / 1000 * CPS_EQ;
+  }
+  return w;
+}
+
+function beatOf(b, i, spec) {
+  if (b.log != null && !LOGS.has(b.log)) throw Error('Unknown story log mode ' + b.log + ' at beat ' + i);
+  const text = b.text ?? (b.say ? cueCaption(b.say) : '');
+  const typed = b.type ?? (b.cps ? Math.max(0, text.length - (b.pre ?? 0)) / b.cps : 0);
+  const clip = b.clip ?? null;
+  const hold = b.hold ?? (typed || clip != null ? 0 : text ? textSeconds(text) : 0);
+  const dur = Math.max(0, b.dur ?? (clip != null ? clip + CLIP_TAIL : typed + hold));
+  return {...b, index: i, id: b.id ?? spec.id + ':' + i, who: b.who ?? 'ghost', text, type: Math.min(typed, dur), pre: b.pre ?? 0, dur, log: b.log ?? spec.log ?? 'box'};
+}
+
+function unitsOf(beat, start, mode) {
+  const text = beat.text;
+  if (!/\S/.test(text)) return [];
+  const line = mode === 'tape' || beat.unit === 'line';
+  const ranges = line ? [{start: 0, end: text.length}] : sentenceRanges(text);
+  const base = {beat: beat.index, who: beat.who, label: beat.label, to: beat.to, log: beat.log};
+  // Typed: each sentence starts when its first character is typed; it is spoken (on screen) once typed.
+  if (beat.type > 0) {
+    const n = Math.max(1, text.length - beat.pre), at = off => start + clamp((off - beat.pre) / n, 0, 1) * beat.type;
+    return ranges.map((r, i) => ({...base, i, text: text.slice(r.start, r.end), srcStart: r.start, srcEnd: r.end, t0: i ? at(r.start) : start, s1: at(r.end), t1: i < ranges.length - 1 ? at(ranges[i + 1].start) : start + beat.dur}));
+  }
+  // An acted take with its sentence marks: exact.
+  if (beat.marks?.length === ranges.length) return ranges.map((r, i) => ({...base, i, text: text.slice(r.start, r.end), srcStart: r.start, srcEnd: r.end, t0: start + (i ? beat.marks[i].t0 : 0), s1: start + beat.marks[i].t1, t1: i < ranges.length - 1 ? start + beat.marks[i + 1].t0 : start + beat.dur}));
+  // Paced (a clip without marks yet, or text): by weight across the speech, the tail after.
+  const w = weights(beat, ranges), total = w.reduce((a, b) => a + b, 0), speech = beat.clip != null ? beat.clip : beat.dur * .85;
+  let acc = 0;
+  return ranges.map((r, i) => {
+    const t0 = start + speech * acc / total; acc += w[i];
+    const s1 = start + speech * acc / total;
+    return {...base, i, text: text.slice(r.start, r.end), srcStart: r.start, srcEnd: r.end, t0, s1, t1: i < ranges.length - 1 ? s1 : start + beat.dur};
+  });
+}
+
+// spec: {id, title?, mode?, log?, beats, version?}; opts.path: the beats to
+// compile (a resolved telling, story-telling.mjs), else spec.beats.
+function compileStory(spec, {path = null, telling = null, facts = null} = {}) {
+  if (!spec?.id) throw Error('A story needs an id');
+  const mode = spec.mode ?? 'dialogue';
+  if (!MODES.has(mode)) throw Error('Unknown story mode ' + mode);
+  const src = path ?? spec.beats;
+  if (!Array.isArray(src) || !src.length) throw Error('Story ' + spec.id + ' has no beats');
+  const beats = [], starts = [], units = [];
+  let t = 0;
+  src.forEach((b, i) => {
+    const beat = beatOf(b, i, spec);
+    beat.start = spec.mode === 'film' && b.at != null ? b.at : t;
+    beats.push(beat); starts.push(beat.start);
+    units.push(...unitsOf(beat, beat.start, mode));
+    t = Math.max(t, beat.start + beat.dur);
+  });
+  const duration = spec.duration ?? t;
+  const cues = [];
+  for (const b of beats) for (const c of b.cues ?? []) cues.push({...c, beat: b.index, at: cueTime(b, units, c.at)});
+  cues.sort((a, b) => a.at - b.at);
+  return {id: spec.id, title: spec.title ?? '', version: spec.version ?? 1, mode, log: spec.log ?? 'box', skip: spec.skip ?? 'once', beats, starts, units, unitStarts: units.map(u => u.t0), duration, cues, spec, path: src, telling, facts};
+}
+
+function cueTime(b, units, at) {
+  if (typeof at === 'number') return b.start + at;
+  const m = /^text:(\d+)$/.exec(String(at ?? 0));
+  if (!m) return b.start + (Number(at) || 0);
+  const off = +m[1], u = units.find(x => x.beat === b.index && off >= x.srcStart && off <= x.srcEnd);
+  if (!u) return b.start;
+  return u.t0 + (u.s1 - u.t0) * clamp((off - u.srcStart) / Math.max(1, u.srcEnd - u.srcStart), 0, 1);
+}
+
+// The last index i with arr[i] <= x (-1 when none).
+function lastAtOrBefore(arr, x) {
+  let lo = 0, hi = arr.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (arr[mid] <= x + 1e-9) lo = mid + 1; else hi = mid; }
+  return lo - 1;
+}
+
+function storyAt(story, T) {
+  const t = clamp(T, 0, story.duration), index = Math.max(0, lastAtOrBefore(story.starts, t)), beat = story.beats[index];
+  const local = t - beat.start, u = unitAt(story, t);
+  return {T: t, index, beat, local, k: beat.dur ? clamp(local / beat.dur, 0, 1) : 1, unit: u, done: T >= story.duration - 1e-9};
+}
+const unitAt = (story, T) => lastAtOrBefore(story.unitStarts, T);
+
+// How many characters of unit i are spoken (typed, or reached by the voice) at T.
+function spokenChars(story, i, T) {
+  const u = story.units[i], b = story.beats[u.beat], len = u.srcEnd - u.srcStart;
+  if (T < u.t0) return 0;
+  if (b.type > 0) {
+    const n = Math.max(1, b.text.length - b.pre), typed = T >= b.start + b.type ? b.text.length : b.pre + Math.floor((T - b.start) / b.type * n);
+    return clamp(typed - u.srcStart, 0, len);
+  }
+  return clamp(Math.round((T - u.t0) / Math.max(1e-6, u.s1 - u.t0) * len), 0, len);
+}
+
+// Is beat i still typing at T (a press finishes the typing before it moves on)?
+const typing = (story, T) => { const at = storyAt(story, T), b = at.beat; return b.type > 0 && at.local < b.type - 1e-9 ? b.start + b.type : null; };
+
+// Back one line: to this unit's start, or (within 1.2 s of it) the one before.
+const BACK_GRACE = 1.2;
+function lineBack(story, T) {
+  const i = unitAt(story, T);
+  if (i < 0) return 0;
+  const u = story.units[i];
+  if (T - u.t0 > BACK_GRACE) return u.t0;
+  return i > 0 ? story.units[i - 1].t0 : 0;
+}
+// Forward one line: finish the typing first, then the next unit (the end after the last).
+function lineForward(story, T) {
+  const done = typing(story, T);
+  if (done != null) return done;
+  const i = unitAt(story, T);
+  return i + 1 < story.units.length ? story.units[i + 1].t0 : story.duration;
+}
+// The sentence boundary for T: the start of the unit it is in (a gap between
+// units, a blank or a pause beat, snaps to its own beat start).
+function snapToUnit(story, T) {
+  const i = unitAt(story, T), at = storyAt(story, T);
+  if (i < 0) return at.beat.start;
+  const u = story.units[i];
+  return T <= u.t1 + 1e-9 || at.beat.index === u.beat ? u.t0 : at.beat.start;
+}
+
+// The scene the story asks for at T: its beat's plain data (null if none),
+// how far into the beat, and the beat before (to ease from). Hosts must
+// derive every picture from this, never from state only forward play builds.
+function sceneAt(story, T) {
+  const at = storyAt(story, T), prev = at.index > 0 ? story.beats[at.index - 1] : null;
+  return {T: at.T, index: at.index, beat: at.beat, local: at.local, k: at.k, scene: at.beat.scene ?? null, prev: prev?.scene ?? null, done: at.done};
+}
+
+// The cues crossed going from -> to. Only forward play crosses cues (a rewind
+// or a scrub fires nothing); a skim (shuttle, hurry) fires only the latest
+// state-setting ('persist') cue of each id, so the world is right when it lands.
+function crossedCues(story, from, to, {skim = false} = {}) {
+  if (!(to > from)) return [];
+  const out = story.cues.filter(c => c.at > from + 1e-9 && c.at <= to + 1e-9);
+  if (!skim) return out;
+  const last = new Map();
+  for (const c of out) if (c.kind === 'persist') last.set(c.id, c);
+  return [...last.values()];
+}
+
+// The same story with one beat changed (a measured clip, its marks, a new
+// text): T maps through {index, local}, so the reader never jumps.
+function withBeat(story, index, patch) {
+  const path = story.path.map((b, i) => i === index ? {...b, ...patch} : b);
+  return compileStory(story.spec, {path, telling: story.telling, facts: story.facts});
+}
+function mapTime(from, to, T) {
+  const at = storyAt(from, T), b = to.beats[at.index];
+  return b ? clamp(b.start + Math.min(at.local, b.dur), 0, to.duration) : to.duration;
+}
+
+// Ghost/Else line arrays (ghost-lines.mjs, prime-memory.mjs) as a story:
+// {who|label|role, say|text, file?, seconds?, to?, ...scene fields}.
+// base: where the clips are (story-voice.mjs); beat(line): extra beat fields
+// (cues, gate, hold, retell, log) a host adds per line.
+const SPEAKER = /^ELSE/i;
+const lineWho = l => SPEAKER.test(l.who ?? l.label ?? '') || l.role === 'else' ? 'else' : l.who && !/^(ghost|friken\.ghost)$/i.test(l.who) ? String(l.who).toLowerCase() : 'ghost';
+function lineStory(id, lines, {title = '', log = 'box', scene = null, base = null, beat = null, skip = 'once'} = {}) {
+  return compileStory({id, title, log, skip, mode: 'dialogue', beats: lines.map(l => {
+    const {who, label, role, say, text, file, seconds, to, ...rest} = l;
+    return {who: lineWho(l), label, to, say, text, take: file ? {kind: 'clip', file, ...(base ? {base} : {})} : null, dur: seconds, scene: scene ? scene(l) : rest, ...(beat ? beat(l) : {})};
+  })});
+}
+// One line, one beat: a quip, a found thing, a caption that used to vanish.
+function say(who, text, {id = null, title = '', label, cues, log = 'box', take = null} = {}) {
+  return compileStory({id: id ?? 'say:' + who + ':' + text.length + ':' + text.slice(0, 24), title, log, beats: [{who, label, text, cues, take}]});
+}
+
+// A station conversation (HQ board.mjs): your captain and a resident (or a venue's staff) talking, each line typed in
+// one after the other like Ghost's and Else's, in the one deck under the two-shot (station-walk.mjs), with its
+// transport (J/K/L), its rolling log and the full log (H). The host runs it open (story-player.mjs): it rests at its
+// end while a reply is wanted (the deck's choices), and each reply appends the captain's line and the answer.
+//   lines: [{who: 'captain' | 'resident' | 'system', text}]
+// TALK_CPS: characters a second a line types at; TALK_LEAD: the beat before the first line (the camera's push-in);
+// TALK_REST: the rest after a line, by who said it.
+const TALK_CPS = 30, TALK_LEAD = .8, TALK_REST = Object.freeze({captain: .45, resident: .75, system: .6});
+function talkStory({id, title = '', name = '', lines}) {
+  const tag = String(name).trim().split(/\s+/)[0].toUpperCase().slice(0, 6);
+  return compileStory({id, title, mode: 'dialogue', log: 'box', beats: [
+    {who: 'system', text: '', dur: TALK_LEAD},
+    ...lines.map(l => ({who: l.who, label: l.who === 'resident' ? tag : undefined, text: l.text, cps: TALK_CPS, hold: TALK_REST[l.who] ?? .6})),
+  ]});
+}
+// How open a mouth is on the letters being typed: vowels open it, the lips close on m/b/p, a space or a stop rests it.
+// Averaged over the last three letters, so it moves by syllable, not by keystroke.
+const OPEN = ch => /[aeiouy]/i.test(ch) ? 1 : /[mbp]/i.test(ch) ? .05 : /[fvw]/i.test(ch) ? .25 : /[a-z0-9]/i.test(ch) ? .5 : .1;
+function mouthAt(text, n) {
+  let s = 0, k = 0;
+  for (let i = Math.max(0, n - 3); i < n; i++) { s += OPEN(text[i]); k++; }
+  return k ? s / k : 0;
+}
+// The line under a stage frame's T ({story, T, mode, ended}): who says it, whether it is typing now (playing, or
+// skimmed and rewound: the mouth runs with the tape; paused it rests), and how open the mouth is.
+// -> {who, speaking, mouth} | null (before the first line). HQ hands it to the figures (station-figures.mjs talk, mouth).
+const MOVING = new Set(['play', 'hurry', 'shuttle']);
+function talkAt(fr) {
+  const st = fr?.story; if (!st) return null;
+  const i = unitAt(st, fr.T); if (i < 0) return null;
+  const u = st.units[i], b = st.beats[u.beat], n = spokenChars(st, i, fr.T), len = u.srcEnd - u.srcStart;
+  const typing = b.type > 0 && fr.T < b.start + b.type - 1e-6 && n < len;
+  const speaking = typing && MOVING.has(fr.mode) && !fr.ended;
+  return {who: u.who, speaking, mouth: speaking ? mouthAt(u.text, n) : 0};
+}
+
+return {CLIP_TAIL,textSeconds,compileStory,storyAt,unitAt,spokenChars,BACK_GRACE,lineBack,lineForward,snapToUnit,sceneAt,crossedCues,withBeat,mapTime,lineWho,lineStory,say,TALK_CPS,talkStory,mouthAt,talkAt};
+})();
+carrierModules["story-log.mjs"] = (() => {
+// The story log, pure: what the reader sees of a story at story time T.
+//
+// Nothing vanishes when a sentence ends. The collapsed box is a ROLLING view:
+// the last few reading units (sentences) scroll up, the current one bright
+// (spoken part white, the rest dim: karaoke), earlier ones dimmer, each with a
+// speaker tag. The unit being READ keeps its row for its reading grace even
+// when later units are short. Wrapping is computed from a unit's whole text,
+// never from the spoken part, so glyphs never rewrap as playback advances.
+//
+// The EXPANDED log is the whole segment up to the furthest point heard
+// (fullLog), with the lines ahead counted, never shown (no spoilers).
+// The JOURNAL is the visit's codex: every story told, newest first.
+//
+//   sentenceRanges(text)              -> [{start, end}] UTF-16 offsets, abbreviation-aware
+//   wrapRange(text, range, cols)      -> [{start, end, text, offsets}] (offsets: the end offset of each glyph)
+//   rollingView(story, T, {rows, cols}) -> [{unit, who, tag, text, spoken, state}]
+//   fullLog(story, {T, high})         -> {entries: [{unit, who, tag, text, t0, state}], ahead}
+//   createJournal({storage, key, cap}) -> {add(record), list(), clear()}
+//
+// The splitter and wrapper came from the old per-surface subtitle pages
+// module; this is their home now.
+
+const {unitAt,spokenChars} = carrierModules["story-timeline.mjs"];
+const {sentenceRanges: splitSentences} = carrierModules["story-text.mjs"];
+const sentenceRanges = splitSentences;
+const safeGlyph = ch => /[\x00-\x1f\x7f]/.test(ch) ? ' ' : ch;
+
+// Word-wrap one range of a text to cols glyphs a line (a word longer than a
+// line is cut). Each glyph keeps its source end offset, so a spoken count maps
+// onto the lines exactly; astral characters count as one glyph.
+function wrapRange(text, range, cols) {
+  const lines = [];
+  let cells = [];
+  const flush = () => { if (cells.length) { lines.push({start: cells[0].start, end: cells.at(-1).end, text: cells.map(c => c.glyph).join(''), offsets: cells.map(c => c.end)}); cells = []; } };
+  for (const token of text.slice(range.start, range.end).matchAll(/\S+/gu)) {
+    const start = range.start + token.index;
+    let offset = start;
+    const word = Array.from(token[0], g => { const c = {glyph: safeGlyph(g), start: offset, end: offset + g.length}; offset = c.end; return c; });
+    if (cells.length && cells.length + 1 + word.length > cols) flush();
+    if (cells.length) cells.push({glyph: ' ', start: cells.at(-1).end, end: start});
+    for (const c of word) { if (cells.length === cols) flush(); cells.push(c); }
+  }
+  flush();
+  return lines;
+}
+
+// The speaker tag column: a fixed width in the box, the speaker's own ink.
+const TAG_W = 7;
+const WHO = Object.freeze({
+  ghost: {tag: 'GHOST', ink: '#55ffff'},
+  else: {tag: 'ELSE', ink: '#ff7ad9'},
+  friken: {tag: 'FRIKEN', ink: '#ffd26a'},
+  pc: {tag: 'PC', ink: '#7dffb0'},
+  stardiver: {tag: 'DIVER', ink: '#d8ccff'},
+  // A station conversation (HQ board.mjs): your captain, and whoever he is talking to (tagged by their name).
+  captain: {tag: 'YOU', ink: '#8ae8ff'},
+  resident: {tag: '', ink: '#ffd26a'},
+  system: {tag: '', ink: '#bfefff'},
+  title: {tag: '', ink: '#ffd26a'},
+});
+const whoOf = who => WHO[who] ?? {tag: String(who ?? '').toUpperCase().slice(0, TAG_W - 1), ink: '#bfefff'};
+const tagOf = unit => unit.label ?? whoOf(unit.who).tag;
+
+// How long the reader needs a unit on screen, at least: 2.5 s, or its words
+// at 3.3 a second plus 1.5 s.
+const readGrace = text => Math.max(2.5, String(text).trim().split(/\s+/).filter(Boolean).length / 3.3 + 1.5);
+
+const wraps = new WeakMap();
+function linesOf(unit, cols) {
+  let m = wraps.get(unit);
+  if (!m) wraps.set(unit, m = new Map());
+  if (!m.has(cols)) m.set(cols, wrapRange(unit.text, {start: 0, end: unit.text.length}, Math.max(4, cols)));
+  return m.get(cols);
+}
+
+// The rolling box: rows lines of the units logged to the box ('box') that
+// have started by T. The window ends with the current unit (its whole
+// sentence shows at once); it never starts below the first line of a unit
+// still being read. If both cannot fit, the read one keeps its lines and the
+// current unit shows the line its voice is on.
+// logs: the log modes this view shows ('box'; a strip story's one row also shows 'screen' lines).
+function rollingView(story, T, {rows = 3, cols = 60, logs = ['box']} = {}) {
+  const text = cols - TAG_W, cur = unitAt(story, T);
+  if (cur < 0) return [];
+  const box = [];
+  for (let i = cur; i >= 0 && box.length < rows + 2; i--) if (logs.includes(story.units[i].log)) box.unshift(i);
+  if (!box.length) return [];
+  const C = box.at(-1), out = [];
+  for (const i of box) {
+    const u = story.units[i], ls = linesOf(u, text), spoken = i === C ? spokenChars(story, i, T) : u.text.length;
+    ls.forEach((l, j) => out.push({unit: i, who: u.who, tagged: tagOf(u), text: l.text, spoken: l.offsets.filter(o => o <= spoken).length, line: j, last: j === ls.length - 1}));
+  }
+  // The first unit still being read (its speech, or its reading grace, not over).
+  const R = box.find(i => i !== C && Math.max(story.units[i].s1, story.units[i].t0 + readGrace(story.units[i].text)) > T) ?? C;
+  const firstR = out.findIndex(l => l.unit === R), firstC = out.findIndex(l => l.unit === C);
+  // The window ends with the current sentence, as much of it as fits, and always its spoken line.
+  const spokenLine = out.findIndex(l => l.unit === C && l.spoken < Array.from(l.text).length);
+  const end = Math.min(out.length - 1, Math.max(spokenLine < 0 ? out.length - 1 : spokenLine, firstC + rows - 1));
+  out.length = end + 1;
+  let start = Math.max(0, out.length - rows);
+  if (start > firstR) {
+    start = firstR;
+    const want = spokenLine < 0 ? out.findLastIndex(l => l.unit === C) : spokenLine;
+    if (want >= start + rows) { const keep = out.slice(start, start + rows - 1); return mark([...keep, out[want]], C, R); }
+  }
+  return mark(out.slice(start, start + rows), C, R);
+}
+// States, and the speaker tag only where the speaker changes (and on the top row).
+function mark(lines, C, R) {
+  return lines.map((l, i) => ({...l, tag: i === 0 || lines[i - 1].who !== l.who || lines[i - 1].tagged !== l.tagged ? l.tagged : '', state: l.unit === C ? 'current' : l.unit >= R || l.unit === C - 1 ? 'past' : 'older'}));
+}
+
+// The whole segment as far as it has been heard: every unit (any log mode but
+// none hidden) up to high, the current one marked; then how many lie ahead.
+function fullLog(story, {T = 0, high = 0} = {}) {
+  const edge = Math.max(T, high), cur = unitAt(story, T), entries = [];
+  let ahead = 0;
+  story.units.forEach((u, i) => {
+    if (u.t0 > edge + 1e-9) { ahead++; return; }
+    entries.push({unit: i, who: u.who, tag: tagOf(u), text: u.text, t0: u.t0, beat: u.beat, state: i === cur ? 'current' : i < cur ? 'heard' : 'ahead-heard'});
+  });
+  return {entries, ahead};
+}
+
+// The visit's journal (the codex of every story told): in memory, mirrored to
+// storage for a returning visit. A convenience only: it works with storage
+// blocked or empty, and keeps at most cap entries (oldest go first).
+function createJournal({storage = null, key = 'friktal-story-journal-v1', cap = 400} = {}) {
+  let list = [];
+  try { const raw = storage?.getItem(key); if (raw) list = JSON.parse(raw).filter(e => e && typeof e.text === 'string').slice(-cap); } catch { list = []; }
+  const save = () => { try { storage?.setItem(key, JSON.stringify(list)); } catch { /* storage blocked: this visit only */ } };
+  return {
+    // record: {story, title, telling, unit, who, tag, text, at}
+    add(record) { list.push({...record, at: record.at ?? Date.now()}); if (list.length > cap) list = list.slice(-cap); save(); },
+    has: (story, unit, telling = null) => list.some(e => e.story === story && e.unit === unit && (e.telling ?? null) === telling),
+    list: () => list.slice().reverse(),
+    clear() { list = []; save(); },
+    get size() { return list.length; },
+  };
+}
+
+// Replies are streamed by the audio host. These views take heard source offsets,
+// including across speaker changes, and use the same wrapping as scripted stories.
 const clampIndex=(text,index)=>{
  let at=Math.max(0,Math.min(text.length,Number.isFinite(index)?Math.floor(index):0));
  if(at>0&&/[\uDC00-\uDFFF]/.test(text[at]||''))at--;
  return at;
 };
 
-function phrases(text){
- const ranges=[];let start=0,tokenStart=0;
- const flush=end=>{if(/\S/.test(text.slice(start,end)))ranges.push({start,end});start=end;};
- for(let i=0;i<text.length;i++){
-  const char=text[i];
-  if(/\s/.test(char))tokenStart=i+1;
-  if(char==='\n'){
-   const gap=/^\n[\t \r]*\n(?:\s*)/.exec(text.slice(i));
-   if(gap){flush(i);i+=gap[0].length-1;start=i+1;tokenStart=start;}
-   continue;
-  }
-  if(!/[.!?…]/.test(char))continue;
-  let end=i+1;while(end<text.length&&/[.!?…"'”’\])}]/.test(text[end]))end++;
-  if(end<text.length&&!/\s/.test(text[end]))continue;
-  if(char==='.'){
-   const token=text.slice(tokenStart,i+1).replace(/^[“"'([{]+/,'').toLowerCase();
-   if(abbreviations.has(token)||/^(?:[a-z]\.){2,}$/.test(token)||/^[a-z]\.$/.test(token))continue;
-  }
-  flush(end);i=end-1;
- }
- flush(text.length);return ranges;
-}
-
-function wrapRange(text,range,columns){
- const lines=[];let cells=[];
- const flush=()=>{if(cells.length){lines.push({start:cells[0].start,end:cells.at(-1).end,text:cells.map(c=>c.glyph).join(''),offsets:cells.map(c=>c.end)});cells=[];}};
- for(const token of text.slice(range.start,range.end).matchAll(/\S+/gu)){
-  const start=range.start+token.index;let offset=start;
-  const word=Array.from(token[0],glyph=>{const cell={glyph:safeGlyph(glyph),start:offset,end:offset+glyph.length};offset=cell.end;return cell;});
-  if(cells.length&&cells.length+1+word.length>columns)flush();
-  if(cells.length)cells.push({glyph:' ',start:cells.at(-1).end,end:start});
-  for(const cell of word){if(cells.length===columns)flush();cells.push(cell);}
- }
- flush();return lines;
-}
-
 function compileSubtitleCues(text,{columns=76,rows=3,phraseBreaks=true}={}){
  if(typeof text!=='string'||text.length>32000)throw Error('Subtitle source must be a string of at most32000 characters');
  if(!Number.isInteger(columns)||columns<16||columns>76||!Number.isInteger(rows)||rows<1||rows>3)throw Error('Subtitle grid must fit16..76 columns and1..3 rows');
  const cues=[];
- for(const range of phraseBreaks?phrases(text):[{start:0,end:text.length}]){
+ for(const range of phraseBreaks?sentenceRanges(text):[{start:0,end:text.length}]){
   const lines=wrapRange(text,range,columns);
   for(let i=0;i<lines.length;i+=rows){const page=lines.slice(i,i+rows);cues.push({start:page[0].start,end:page.at(-1).end,lines:page});}
  }
@@ -13499,7 +14146,7 @@ function subtitleFrame(compiled,index,{speaker='GHOST',field='ghost',state='spea
 
 /** Waiting/failure preserves the last heard page. Only actual speaking can
  * admit a new source/role. Complete belongs to the currently admitted source. */
-function createSubtitleTrack(options){
+function createHeardPageLog(options){
  let compiled=null,source=null,snapshot=null;
  return {
   update({text,field='ghost',speaker='GHOST',index=0,state='speaking'}={}){
@@ -13521,18 +14168,18 @@ function createSubtitleTrack(options){
 }
 
 /** One immutable current line, with its completed predecessor above it. */
-function createRollingSubtitleTrack({columns=76}={}){
- const base=createSubtitleTrack({columns,rows:1,phraseBreaks:false});
+function createHeardLineLog({columns=76}={}){
+ const base=createHeardPageLog({columns,rows:1,phraseBreaks:false});
  return {update(input){const frame=base.update(input);if(!frame)return null;const previous=base.compiled.cues[frame.cueIndex-1]?.lines[0];return {...frame,lines:[previous?{...previous,spoken:Array.from(previous.text).length}:null,frame.lines[0]||null]};},clear(){base.clear();},get frame(){return base.frame;}};
 }
 
-return {compileSubtitleCues,subtitleFrame,createSubtitleTrack,createRollingSubtitleTrack};
+return {sentenceRanges,wrapRange,TAG_W,WHO,whoOf,readGrace,rollingView,fullLog,createJournal,compileSubtitleCues,subtitleFrame,createHeardPageLog,createHeardLineLog};
 })();
 carrierModules["native-response-host.mjs"] = (() => {
 const {replyRewardFrame} = carrierModules["reply-discoveries.mjs"];
 const {mountAnsiTerminal,ansiGeometry} = carrierModules["ansi-terminal.mjs"];
 const {ansiFontFamily} = carrierModules["ansi-ui.mjs"];
-const {compileSubtitleCues,subtitleFrame,createSubtitleTrack,createRollingSubtitleTrack} = carrierModules["subtitle-cues.mjs"];
+const {compileSubtitleCues,subtitleFrame,createHeardLineLog} = carrierModules["story-log.mjs"];
 /* The response IS the retained boot terminal. Its single bitmap, parser,
  * palette and glyph grid survive handoff. DOM contributes accessible actions
  * and real editable fields only; it never draws a second reply interface. */
@@ -13580,7 +14227,7 @@ function mountNativeResponseHost(root,{terminal,onAction=()=>{},onInput=()=>{},o
  const canvas=terminal.canvas;canvas.className=((canvas.className||'')+' sd-face').trim();canvas.setAttribute('aria-hidden','true');canvas.style.cssText='position:absolute;display:block;image-rendering:pixelated;pointer-events:auto;touch-action:none;';element.append(canvas);
  const semantics=doc.createElement('div');semantics.style.cssText='position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;';element.append(semantics);root.append(element);
  const rewardTerminal=mountAnsiTerminal({canvas:doc.createElement('canvas'),transparent:true,animation:false,cursor:false});rewardTerminal.setGrid(28,8);const rewardCanvas=rewardTerminal.canvas;rewardCanvas.hidden=true;rewardCanvas.setAttribute('aria-hidden','true');rewardCanvas.style.cssText='position:absolute;pointer-events:none;z-index:9;image-rendering:pixelated;transform-origin:center top;';element.append(rewardCanvas);let reward=null,rewardAt=null,rewardElapsed=0,rewardLastClock=0,rewardLabel='',scorePainted=-1;
- const lifecycle=new AbortController(),listen={signal:lifecycle.signal},fields=new Map(),buttons=new Map(),subtitles=createRollingSubtitleTrack();let program=normalizeNativeProgram({text:'',hotspots:[],fields:[]}),fit=nativeTerminalFit(root.getBoundingClientRect()),focused=null,destroyed=false,raf=0,last=0,clock=0,programAt=0,lastPaint=-Infinity,overlayVisible=false,captionFrame=null,captionSpeaker='GHOST',captionPainted=null,shown=false,revealProgram=true,deferredFocus=undefined,adaptive=!!gridForRect,promotion=null;let grid={columns:C,rows:R};
+ const lifecycle=new AbortController(),listen={signal:lifecycle.signal},fields=new Map(),buttons=new Map(),subtitles=createHeardLineLog();let program=normalizeNativeProgram({text:'',hotspots:[],fields:[]}),fit=nativeTerminalFit(root.getBoundingClientRect()),focused=null,destroyed=false,raf=0,last=0,clock=0,programAt=0,lastPaint=-Infinity,overlayVisible=false,captionFrame=null,captionSpeaker='GHOST',captionPainted=null,shown=false,revealProgram=true,deferredFocus=undefined,adaptive=!!gridForRect,promotion=null;let grid={columns:C,rows:R};
  const metrics={frames:0,fps:0,paintMs:0};let meterStart=0,meterFrames=0;
  let overlay=null,back=null,captionBand=null,captionCrop=null,lastCaptionKey=null;if(overlayRoot){overlay=mountAnsiTerminal({canvas:doc.createElement('canvas'),transparent:true,animation:false,cursor:false});overlay.canvas.className='native-caption-header';overlay.canvas.setAttribute('aria-hidden','true');overlay.canvas.style.cssText='position:absolute;display:block;image-rendering:pixelated;pointer-events:none;z-index:5;';overlay.canvas.hidden=true;overlayRoot.append(overlay.canvas);captionBand=doc.createElement('div');captionBand.className='native-caption-band';captionBand.style.cssText='position:absolute;overflow:hidden;pointer-events:none;z-index:5;';captionCrop=doc.createElement('canvas');captionCrop.style.cssText='display:block;width:100%;height:100%;image-rendering:pixelated;';captionBand.append(captionCrop);overlayRoot.append(captionBand);back=doc.createElement('button');back.type='button';back.textContent='Back to terminal';back.setAttribute('aria-label','Back to terminal');back.style.cssText='position:absolute;opacity:0;background:transparent;border:0;outline:0;padding:0;margin:0;pointer-events:auto;z-index:6;';back.hidden=true;input.press(back,()=>invoke('overlay-back'));overlayRoot.append(back);overlayRoot.addEventListener('keydown',event=>{if(overlayVisible&&event.key==='Escape'){event.preventDefault();event.stopPropagation();invoke('overlay-back');}},listen);}
  function paintCaption(){if(!overlay)return;const text=captionProgram(captionFrame,captionSpeaker,grid);if(text===captionPainted)return;captionPainted=text;overlay.setProgram(text);overlay.reveal();if(captionCrop){captionCrop.width=grid.columns*16;captionCrop.height=64;captionCrop.getContext('2d').drawImage(overlay.canvas,0,(grid.rows-5)*32,grid.columns*16,64,0,0,grid.columns*16,64);const nextKey=captionFrame?.field+':'+captionFrame?.cueIndex;if(lastCaptionKey!==null&&nextKey!==lastCaptionKey&&!reduced)captionCrop.animate?.([{transform:'translateY(50%)',opacity:.8},{transform:'translateY(0)',opacity:1}],{duration:170,easing:'cubic-bezier(.22,.8,.3,1)'});lastCaptionKey=nextKey;}}
@@ -13599,7 +14246,7 @@ function mountNativeResponseHost(root,{terminal,onAction=()=>{},onInput=()=>{},o
  function cssRect(node,h,base){node.style.left=(fit.left-base.left+(h.column-1)*fit.cellWidth)+'px';node.style.top=(fit.top-base.top+(h.row-1)*fit.cellHeight)+'px';node.style.width=h.width*fit.cellWidth+'px';node.style.height=h.height*fit.cellHeight+'px';}
  function layout(){if(destroyed)return;const base=root.getBoundingClientRect();if(adaptive){const next=(gridForRect||nativeTerminalGrid)(base);if(next.columns!==grid.columns||next.rows!==grid.rows){grid=next;terminal.setGrid(grid.columns,grid.rows);overlay?.setGrid(grid.columns,grid.rows);captionPainted=null;onGrid({...grid});}}const ratio=win.devicePixelRatio||1;fit={...nativeTerminalFit(base,grid,{pixelRatio:pixelSnap?ratio:0}),pixelRatio:ratio,pixelSnap};if(promotion){const t=Math.min(1,(clock-promotion.at)/promotion.duration),u=t*t*(3-2*t),a=promotion.from;fit={...fit,left:a.left+(fit.left-a.left)*u,top:a.top+(fit.top-a.top)*u,width:a.width+(fit.width-a.width)*u,height:a.height+(fit.height-a.height)*u};fit.right=fit.left+fit.width;fit.bottom=fit.top+fit.height;fit.cellWidth=fit.width/grid.columns;fit.cellHeight=fit.height/grid.rows;}canvas.style.left=(fit.left-base.left)+'px';canvas.style.top=(fit.top-base.top)+'px';canvas.style.width=fit.width+'px';canvas.style.height=fit.height+'px';for(const [id,node]of fields){const f=program.fields.find(f=>f.id===id);if(f){cssRect(node,f,base);node.style.font='normal '+fit.cellHeight+'px/'+fit.cellHeight+'px '+ansiFontFamily+',monospace';}}
   if(overlay){const b=overlayRoot.getBoundingClientRect();overlay.canvas.style.left=(fit.left-b.left)+'px';overlay.canvas.style.top=(fit.top-b.top)+'px';overlay.canvas.style.width=fit.width+'px';overlay.canvas.style.height=fit.height+'px';overlay.canvas.style.clipPath='inset(0 0 '+(fit.height-fit.cellHeight*2)+'px 0)';Object.assign(captionBand.style,{left:(fit.left-b.left)+'px',top:(fit.top-b.top+(grid.rows-5)*fit.cellHeight)+'px',width:fit.width+'px',height:fit.cellHeight*2+'px'});cssRect(back,{row:1,column:grid.columns-11,width:8,height:1},b);}canvas.dataset.nativeFit=fit.width.toFixed(2)+'×'+fit.height.toFixed(2);canvas.dataset.nativeScale=fit.scale.toFixed(4);}
- function syncControls(){const ids=new Set(program.fields.map(f=>f.id));for(const [id,node]of fields)if(!ids.has(id)){node.remove();fields.delete(id);}for(const f of program.fields){let node=fields.get(f.id);if(!node){node=doc.createElement(f.secret?'input':'textarea');if(f.secret)node.type='password';node.dataset.ansiField=f.id;node.setAttribute('aria-label',f.ariaLabel||f.label||f.id);node.style.cssText='position:absolute;z-index:2;padding:0;margin:0;border:0;border-radius:0;outline:0;background:#000;color:#55ffff;caret-color:#ffff55;resize:none;overflow:auto;scrollbar-width:none;white-space:pre-wrap;overflow-wrap:anywhere;font-kerning:none;font-variant-ligatures:none;appearance:none;';node.spellcheck=false;node.autocomplete='off';node.wrap='soft';node.addEventListener('input',()=>onInput(f.id,node.value),listen);node.addEventListener('focus',()=>focus(f.id),listen);fields.set(f.id,node);element.append(node);}node.setAttribute('aria-label',f.ariaLabel||f.label||f.id);node.maxLength=f.maxLength;node.readOnly=!!f.readOnly;node.disabled=!!f.disabled;if(node.value!==f.value){const active=doc.activeElement===node,start=node.selectionStart,end=node.selectionEnd;node.value=f.value;if(active)node.setSelectionRange(Math.min(start,f.value.length),Math.min(end,f.value.length));}}
+ function syncControls(){const ids=new Set(program.fields.map(f=>f.id));for(const [id,node]of fields)if(!ids.has(id)){node.remove();fields.delete(id);}for(const f of program.fields){let node=fields.get(f.id);if(!node){node=doc.createElement(f.secret?'input':'textarea');if(f.secret)node.type='password';node.dataset.ansiField=f.id;node.setAttribute('aria-label',f.ariaLabel||f.label||f.id);node.style.cssText='position:absolute;z-index:2;padding:0;margin:0;border:0;border-radius:0;outline:0;background:#000;color:#55ffff;caret-color:#ffff55;resize:none;overflow:auto;scrollbar-width:none;white-space:pre-wrap;overflow-wrap:anywhere;font-kerning:none;font-variant-ligatures:none;appearance:none;';node.spellcheck=false;node.autocomplete='off';node.wrap='soft';node.addEventListener('input',()=>onInput(f.id,node.value),listen);node.addEventListener('focus',()=>focus(f.id),listen);fields.set(f.id,node);element.append(node);}node.setAttribute('aria-label',f.ariaLabel||f.label||f.id);node.style.background=f.inline?'transparent':'#000';node.maxLength=f.maxLength;node.readOnly=!!f.readOnly;node.disabled=!!f.disabled;if(node.value!==f.value){const active=doc.activeElement===node,start=node.selectionStart,end=node.selectionEnd;node.value=f.value;if(active)node.setSelectionRange(Math.min(start,f.value.length),Math.min(end,f.value.length));}}
   const actions=new Map();for(const h of program.hotspots)if(!actions.has(h.id))actions.set(h.id,h);for(const [id,node]of buttons)if(!actions.has(id)){node.remove();buttons.delete(id);}for(const [id,h]of actions){let node=buttons.get(id);if(!node){node=doc.createElement('button');node.type='button';node.tabIndex=-1;input.press(node,()=>invoke(id));node.addEventListener('focus',()=>focus(id),listen);buttons.set(id,node);semantics.append(node);}node.textContent=h.ariaLabel||h.label||id;node.disabled=!!h.disabled;if(h.expanded!==undefined)node.setAttribute('aria-expanded',String(h.expanded));}layout();}
  function pointerCell(event){if(promotion)return null;const bounds=canvas.getBoundingClientRect(),live={...fit,left:bounds.left,top:bounds.top,right:bounds.right,bottom:bounds.bottom,width:bounds.width,height:bounds.height,scale:bounds.width/(grid.columns*16),cellWidth:bounds.width/grid.columns,cellHeight:bounds.height/grid.rows};return nativeTerminalCell(live,event.clientX,event.clientY);}
  function hit(cell){return program.hotspots.find(h=>!h.disabled&&contains(h,cell)&&(!h.afterReveal||terminal.complete)&&(terminal.complete||Array.from({length:h.height*h.width},(_,n)=>terminal.buffer.cells[(h.row-1+Math.floor(n/h.width))*grid.columns+h.column-1+n%h.width]?.char).some(ch=>ch&&ch!==' ')))||null;}
@@ -13628,7 +14275,8 @@ function mountNativeResponseHost(root,{terminal,onAction=()=>{},onInput=()=>{},o
     adaptive=true;layout();done();
    }
   }
-  if(now+.25>=lastPaint){
+  // rAF lands a little early or late (display jitter): a deadline missed by a hair skipped a whole frame (50 fps on a 60 Hz screen). A third of a frame of slack keeps every frame.
+  if(now+Math.min(5,frameInterval/3)>=lastPaint){
    // Keep the deadline on its own cadence. Reset only after a missed frame.
    lastPaint=now-lastPaint>frameInterval?now+frameInterval:lastPaint+frameInterval;
    const begin=performance.now();

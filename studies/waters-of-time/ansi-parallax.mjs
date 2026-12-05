@@ -66,6 +66,19 @@ export function roomReliefCrossing(height,u,v,dx,dy){
  return low+(high-low)*Math.max(0,Math.min(1,-a/Math.max(1e-6,b-a)));
 }
 
+// CPU form of traceRelief for fields without the baked slope bound. Search
+// from the front so deep grooves cannot hide a nearer crossing.
+export function firstReliefCrossing(height, u, v, dx, dy, steps = 8) {
+ const x = u - dx * .5, y = v - dy * .5;
+ let previous = height(x, y) - 1;
+ for (let i = 1; i <= steps; i++) {
+  const t = i / steps, signed = t - 1 + height(x + dx * t, y + dy * t);
+  if (signed >= 0) return (i - 1 + Math.max(0, Math.min(1, -previous / Math.max(1e-6, signed - previous)))) / steps;
+  previous = signed;
+ }
+ return 1;
+}
+
 // Reproject the received ink itself. Only the small displacement texture
 // changes when the view ray changes, so the serial grid keeps its resolution.
 export function createRetainedRelief(doc){

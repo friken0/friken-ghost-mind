@@ -154,7 +154,7 @@ export function projectState(shot,time,effects,grade,columns=analysisColumns) {
     pixel/=gate.span;
     span/=gate.span;
   }
-  return {levels,x,y,window,narration:{script:shot.script,rank:shot.matrixRank??0,evidence:shot.evidence,answered:shot.answered,find:shot.find,trip:shot.trip??0,rewinding:!!shot.rewinding,final:shot.scene===frikMindScenes.length-1}};
+  return {levels,x,y,window,narration:{script:shot.script,deck:!!shot.deck,rank:shot.matrixRank??0,evidence:shot.evidence,answered:shot.answered,find:shot.find,trip:shot.trip??0,rewinding:!!shot.rewinding,final:shot.scene===frikMindScenes.length-1}};
 }
 
 function sampleLevel(levels, level, x, y) {
@@ -379,6 +379,8 @@ function paintStoryCaption(put,state){
     const evidence=flightTraces.find(p=>p.id===state.narration.find);
     // A host may tell the crossing in its own words (Lancing NEXT); default is the original.
     const [title,line]=evidence?[evidence.name,evidence.line]:(state.narration.script??crossing)[chapter];
+    // On the story deck (story-player.mjs) the narration is the deck's (it rolls, rewinds, retells): the art keeps the title.
+    if(state.narration.deck&&!evidence){put.depthRegion(1,()=>{put(.035,.90,.93,.07,'#060d1cf0');put.textBlock(title.toUpperCase(),.06,.913,.88,.044,.030,'#f7ce94',{maxSize:26,maxLines:1});});return;}
     put.depthRegion(1,()=>{
       put(.035,.79,.93,.20,'#060d1cf0');
       put.textBlock(title.toUpperCase(),.06,.803,.88,.038,.030,'#f7ce94',{maxSize:26,maxLines:1});

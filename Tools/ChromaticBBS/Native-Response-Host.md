@@ -59,7 +59,7 @@ client rectangle and cell dimensions; `cellAt(x,y)` returns a1-based cell.
 With `overlayRoot`, the host creates one auxiliary transparent
 `mountAnsiTerminal({transparent:true,animation:false,cursor:false})`. It is the
 same engine, not a second font plane. `captionProgress(text,{speaker,visible,index,field,state})` compiles stable phrase
-pages through `subtitle-cues.mjs`. Speaker identity and up to three fixed
+pages through `story-log.mjs`. Speaker identity and up to three fixed
 lines occupy rows21–23; only heard/unheard glyph colour advances from the
 actual source index. Waiting preserves the last heard cue instead of
 pretending that prepared audio was spoken. No moving suffix window or

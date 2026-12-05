@@ -2107,25 +2107,14 @@ function captainTopInk(x,y,pass,{stride=0,direction=1}={}){
  if(boot<1)return pass>4&&hatch(x,.055,.013)?7:6;
  return -1;
 }
-const frameWidths=[1,.88,1.16],frameHeights=[1,1.09,.94];
-const visorInks=[[11,3,1],[14,6,4],[13,5,1],[10,2,8]];
-const uniformInks=[[12,4,14],[9,1,11],[10,2,14],[13,5,15],[7,8,11]];
-export function captainSuitInk(x,y,pass,pose,appearance={},kit={},side=true){
- const frame=appearance.frame??0;
- const u=x/frameWidths[frame],v=y/frameHeights[frame];
- const ink=(side?captainInk:captainTopInk)(u,v,pass,pose);
+// The courier deck captain (a plain canvas plate, not a cast body yet): his suit inks, a kit's armour and suit tint over them.
+export function captainSuitInk(x,y,pass,pose,kit={},side=true){
+ const ink=(side?captainInk:captainTopInk)(x,y,pass,pose);
  if(ink<0)return ink;
- const visor=side?v<-.265&&u*(pose.direction??1)>.004:v>-.23&&v<.23&&u*(pose.direction??1)>.18;
- if(visor){
-  const tint=visorInks[appearance.visor??0];
-  if(ink===11)return tint[0];
-  if(ink===3)return tint[1];
-  if(ink===1)return tint[2];
- }
- const uniform=uniformInks[appearance.uniform??0];
- if(ink===12)return kit.armor?.ink??uniform[0];
- if(ink===4)return uniform[1];
- if(ink===14)return uniform[2];
+ // The visor's glass keeps its own inks: a suit tint never recolours it.
+ const visor=side?y<-.265&&x*(pose.direction??1)>.004:y>-.23&&y<.23&&x*(pose.direction??1)>.18;
+ if(visor&&(ink===11||ink===3||ink===1))return ink;
+ if(ink===12)return kit.armor?.ink??ink;
  return ink===3&&kit.suit?kit.suit.ink:ink;
 }
 export const bridgePanels=Object.freeze([
@@ -2224,7 +2213,7 @@ function paintCourierCrew(ctx,palette,item,ship,pass,time,age,held,bounds){
  const density=Math.min(64,Math.max(12,ship.px/5));
  const shield=item.kit?.shield;
  for(let sy=-.73;sy<.73;sy+=1/density)for(let sx=-.60;sx<.60;sx+=1/density){
-  const ink=captainSuitInk(sx,sy,pass,pose,item.appearance,item.kit,item.turn);
+  const ink=captainSuitInk(sx,sy,pass,pose,item.kit,item.turn);
   if(ink>=0){
    ctx.fillStyle=palette[ink];
    ctx.fillRect(x+sx,y+sy+bob,1.05/density,1.05/density);
@@ -2312,7 +2301,7 @@ export function courierPlate(mode,aspect,{zoom=1,pilot,side=false}={}){
   }
   const x=view.x+(u-.5)*view.width,y=view.y+(v-.5)*view.height;
   if(mode==='captain'){
-   const suit=captainSuitInk(x-pilot.x,y-pilot.y,pass,pilot,undefined,undefined,side);
+   const suit=captainSuitInk(x-pilot.x,y-pilot.y,pass,pilot,undefined,side);
    if(suit>=0)return suit;
    if(ellipse(x,y,pilot.x,pilot.y+.52,.43,.28)<1)return packAnsiInk(8,8);
   }

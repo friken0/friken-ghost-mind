@@ -59,6 +59,8 @@ return {musicTracks};
 })();
 carrierModules["modem.mjs"] = (() => {
 /* Exact PCM synthesis recovered from Masha 1, adapted only to module exports. */
+// The serial line speeds a caller can pick (render-settings.mjs Line speed), in bits a second.
+const ansiLineRates=Object.freeze([300,1200,2400,9600,14400,21100,56000,128000,1544000]);
 const TAU=Math.PI*2,duration=17.6;
 const modemStages=[
  [0,'OFF HOOK / LISTENING TO 1990'],[.75,'ATDT :: 1990-2026'],
@@ -107,7 +109,7 @@ function renderModem(rate){
 }
 const modemDuration=duration;
 
-return {modemStages,renderModem,modemDuration};
+return {ansiLineRates,modemStages,renderModem,modemDuration};
 })();
 carrierModules["audio.mjs"] = (() => {
 const {musicTracks} = carrierModules["music-data.mjs"];
@@ -198,7 +200,10 @@ function renderWeatherCue(kind,sampleRate){
   if(rain)samples[i]=(.045*(noise-mid)+.07*mid)*(.84+.16*Math.sin(t*Math.PI*2/duration));
   else if(thunder)samples[i]=(low*.72+mid*(near?.42:.12)*Math.exp(-8*t))*
    Math.min(1,t/.016)*Math.pow(1-t/duration,near?2.9:1.4);
-  else samples[i]=(low*.30+mid*(wet?.40:.16)+Math.sin(t*(wet?380:1160))*.028)*Math.min(1,t/.006)*Math.exp(-24*t);
+  else if(wet)samples[i]=(low*.30+mid*.40+Math.sin(t*380)*.028)*Math.min(1,t/.006)*Math.exp(-24*t);
+  // A boot on deck plating: a soft heel thud (low noise and a 90 Hz body), then a short muffled clank of the plate.
+  else samples[i]=(low*.42*Math.exp(-34*t)+Math.sin(2*Math.PI*92*t)*.05*Math.exp(-30*t)+
+   (Math.sin(2*Math.PI*431*t)+.6*Math.sin(2*Math.PI*697*t)+.25*Math.sin(2*Math.PI*1213*t))*.011*Math.exp(-48*Math.max(0,t-.012))*(t>.012?1:0))*Math.min(1,t/.003);
  }
  return samples;
 }

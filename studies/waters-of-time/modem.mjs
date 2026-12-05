@@ -1,4 +1,6 @@
 /* Exact PCM synthesis recovered from Masha 1, adapted only to module exports. */
+// The serial line speeds a caller can pick (render-settings.mjs Line speed), in bits a second.
+export const ansiLineRates=Object.freeze([300,1200,2400,9600,14400,21100,56000,128000,1544000]);
 const TAU=Math.PI*2,duration=17.6;
 export const modemStages=[
  [0,'OFF HOOK / LISTENING TO 1990'],[.75,'ATDT :: 1990-2026'],

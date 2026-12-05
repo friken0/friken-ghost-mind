@@ -2,6 +2,16 @@
  * rendering loop or paragraph scan. Only registered/affected cells change. */
 // Classic ANSI colors and the full RGB222 palette used by ANSI++.
 export const ansiPalette=Object.freeze(['#000000','#aa0000','#00aa00','#aa5500','#0000aa','#aa00aa','#00aaaa','#aaaaaa','#555555','#ff5555','#55ff55','#ffff55','#5555ff','#ff55ff','#55ffff','#ffffff']);
+// The board's ANSI themes (one for the whole game: render-settings.mjs Theme): each remaps the 16 inks; the native
+// world takes the same theme as a colour grade (ansi-ramps.mjs setRampTheme).
+export const ansiColourThemes=Object.freeze([
+ Object.freeze({id:'ansi',label:'ANSI++',colours:ansiPalette}),
+ Object.freeze({id:'ice',label:'ICE',colours:Object.freeze(['#020810','#7e3359','#247e81','#8b7047','#153c71','#705a98','#368dba','#9daebe','#3c5369','#ff7fa3','#70e4ba','#ffe8a0','#749fff','#d6a7ff','#86f1ff','#f3fbff'])}),
+ Object.freeze({id:'ember',label:'EMBER',colours:Object.freeze(['#090401','#8d2921','#536727','#966021','#2e355c','#874254','#a97631','#c7aa83','#59463a','#ff7950','#b8c667','#ffd773','#9d96c0','#f5a099','#ffd49b','#fff5d8'])}),
+ Object.freeze({id:'phosphor',label:'PHOSPHOR',colours:Object.freeze(['#010703','#1c4c2a','#285f38','#3d7044','#143d27','#346b45','#4b8255','#81a982','#34573b','#a3d998','#94dd94','#c0edab','#63b98b','#b1dfb9','#91f0b3','#e1ffe0'])}),
+ Object.freeze({id:'noir',label:'NOIR',colours:Object.freeze(['#050509','#3e3a48','#44434e','#55505a','#242936','#4b4257','#606775','#a6a6af','#53535f','#c1a9ba','#b1c6ba','#e0cfad','#8b9cb8','#cebbd6','#b6d7dc','#f8f5ed'])})
+]);
+export function ansiColourTheme(id='ansi'){const theme=ansiColourThemes.find(t=>t.id===id);if(!theme)throw Error('Known ANSI colour theme required');return theme;}
 export const ansiColourModes=Object.freeze(['16','64','rgb']);
 const levels=['00','55','aa','ff'];
 const cube=levels.flatMap(r=>levels.flatMap(g=>levels.map(b=>'#'+r+g+b)));

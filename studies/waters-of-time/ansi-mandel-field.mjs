@@ -36,13 +36,17 @@ export function fieldSpan(kind,aspect){
 
 // Every fractal family's escape loop (ids follow fractalFamilies above).
 // Pure, no DOM: shared by the renderers and the escape-grid workers.
-export function escapeFamily(x,y,family,limit){
- if(family===0)return mandelEscape(x,y,limit);
- const julia=family===1;
+// c: a Julia constant [cr, ci] for any family (the BBS landing's Julia nights,
+// bbs-fractal.mjs): (x, y) is then the orbit's start. trap: {r, d} keeps the
+// orbit's nearest approach to the ring |z| = r in d (the Unity menu's orbit trap).
+export function escapeFamily(x,y,family,limit,c=null,trap=null){
+ if(family===0&&!c&&!trap)return mandelEscape(x,y,limit);
+ const julia=family===1||!!c;
  let a=julia?x:0,b=julia?y:0,previousA=0,previousB=0,sa=a,sb=b,pcheck=8,pn=0;
- const cr=julia?-.7:x,ci=julia?.27015:y;
+ const cr=c?c[0]:julia?-.7:x,ci=c?c[1]:julia?.27015:y;
  for(let i=0;i<limit;i++){
   const aa=a*a,bb=b*b;
+  if(trap){const d=Math.abs(Math.sqrt(aa+bb)-trap.r);if(d<trap.d)trap.d=d;}
   if(aa+bb>256)return i+1-Math.log2(Math.log2(aa+bb)/2);
   let real=aa-bb, imag=2*a*b;
   switch(family){
